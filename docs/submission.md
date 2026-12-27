@@ -3,24 +3,24 @@
 ## Three lines to paste
 
 ```text
-Relay turns a failed delivery report into a customer conversation in English, Hinglish, Hindi or Tamil.
-Customers confirm a new slot, corrected address, prepaid switch or return before Relay updates Dellivery’s TMS.
-Operators can take over the chat, verify uncertain writes and track recovery actions and estimated cost.
+Relay lets customers reschedule missed deliveries or fix addresses over chat in English, Hindi, Hinglish or Tamil.
+I built it with React, TypeScript and local NLP, using idempotency keys to prevent duplicate bookings in Dellivery’s TMS.
+Next, I’d use courier scans to compare delivery and return rates for a WhatsApp pilot and the existing phone service.
 ```
 
 ## Links and access
 
+- [Live operations console](https://relay-delivery-ndr.vercel.app)
 - [Public repository](https://github.com/jayanthwritescode/delivery-rescue-ndr)
-- [Live operations console](https://relay-ndr-rescue-2026.techsawyer250.chatgpt.site)
-- [Deployed revision](https://relay-ndr-rescue-2026.techsawyer250.chatgpt.site/api/health)
+- [API health and backend revision](https://relay-delivery-ndr.vercel.app/api/health)
 - [Discovery note](discovery.md), [benchmark](evaluation.md) and [interview walkthrough](walkthrough.md)
 
 No login is required. Use **Shipments → Test shipment → Create shipment** to open a fresh sandbox report. Choose **Open customer chat** to generate the customer view in a second tab. Use synthetic details only. The dashboard displays the shared demo tenant. The evaluator brings an independent key and AWB.
 
-Send JSON POST requests to the following routes. The [README](../README.md#judge-api) includes example bodies.
+Send JSON POST requests to these routes. Replace `{id}` with the `conversation_id` returned by the first request. The [README](../README.md#judge-api) includes example bodies.
 
-- `https://relay-ndr-rescue-2026.techsawyer250.chatgpt.site/api/eval/conversations`
-- `https://relay-ndr-rescue-2026.techsawyer250.chatgpt.site/api/eval/conversations/{id}/messages`
+- `https://relay-delivery-ndr.vercel.app/api/eval/conversations`
+- `https://relay-delivery-ndr.vercel.app/api/eval/conversations/{id}/messages`
 
 ## What the pilot demonstrates
 
@@ -42,4 +42,4 @@ A single TypeScript service polls the real sandbox, stores each NDR and web conv
 
 All 300 supplied action labels and 300 structured outcomes matched in the reproducible benchmark. This is a supplied-sample score. The independent live smoke suite confirmed one shipment timeline mutation per scenario for scheduling, address change, prepaid, opt-out and return. Browser checks also covered an actual booking, repeated confirmation, desk metrics and human intervention. The client’s business targets remain unmeasured.
 
-The web channel has no external messaging receipts. The demo has no production user accounts. The sandbox’s open feed can omit external opt-out state. A real launch needs identity, consent synchronization, retention rules, stronger scheduling guarantees and downstream delivery tracking. Local NLP can miss novel expressions. The GitHub repository and public app are separate publication targets.
+The web channel has no external messaging receipts. The demo has no production user accounts. The sandbox’s open feed can omit external opt-out state. A real launch needs identity, consent synchronization, retention rules, stronger scheduling guarantees and downstream delivery tracking. Local NLP can miss novel expressions. Vercel deploys the web app from GitHub. The API runs on a separately deployed Worker backed by D1.

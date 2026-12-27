@@ -8,7 +8,7 @@ Dellivery’s desk reaches about 35% of customers by phone after a failed delive
 
 ## Two-minute product demo
 
-**Prepare.** Open the [live desk](https://relay-ndr-rescue-2026.techsawyer250.chatgpt.site) on a desktop and keep both tabs visible during the demo. The desk shares synthetic sandbox records. Use only invented customer details. The evaluator has a separate tenant and its shipments stay out of the inbox.
+**Prepare.** Open the [live desk](https://relay-delivery-ndr.vercel.app) on a desktop and keep both tabs visible during the demo. The desk shares synthetic sandbox records. Use only invented customer details. The evaluator has a separate tenant and its shipments stay out of the inbox.
 
 1. **First 20 seconds.** In **Shipments**, select **Test shipment**. Choose **Customer unreachable** and **English**, then **Create shipment**. The inbox opens the new case. Point out the failed attempt and the opening question. Select **Open customer chat**.
 2. **Next 30 seconds.** Send “कल सुबह” for tomorrow morning. If tomorrow is Sunday in India, send “परसों सुबह” for the following day. Show the full calendar date. Say “Actually, evening instead.” Point to the revised slot and **No write yet**. The customer can still decline.

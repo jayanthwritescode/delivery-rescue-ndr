@@ -1,6 +1,6 @@
 # Relay · Dellivery NDR Rescue
 
-[Open the live recovery desk](https://relay-ndr-rescue-2026.techsawyer250.chatgpt.site) · [GitHub](https://github.com/jayanthwritescode/delivery-rescue-ndr) · [Technical walkthrough](docs/walkthrough.md) · [Submission notes](docs/submission.md)
+[Open the live recovery desk](https://relay-delivery-ndr.vercel.app) · [GitHub](https://github.com/jayanthwritescode/delivery-rescue-ndr) · [Technical walkthrough](docs/walkthrough.md) · [Submission notes](docs/submission.md)
 
 Relay helps Dellivery’s operations desk recover failed cash-on-delivery shipments. After a non-delivery report (NDR), a customer can choose another slot, correct an address, switch to prepaid or confirm a return in a multilingual web chat. The desk can intervene before or after a response. A successful booking is a recovery action. Actual delivery still needs a courier scan.
 
@@ -10,7 +10,7 @@ Relay helps Dellivery’s operations desk recover failed cash-on-delivery shipme
 
 ## Try it in two tabs
 
-1. Open the [sandbox desk](https://relay-ndr-rescue-2026.techsawyer250.chatgpt.site/#shipments), select **Test shipment**, choose **Customer unreachable** and **English**, then **Create shipment**. No login is required. This is a shared sandbox. Use fictitious details only.
+1. Open the [sandbox desk](https://relay-delivery-ndr.vercel.app/#shipments), select **Test shipment**, choose **Customer unreachable** and **English**, then **Create shipment**. No login is required. This is a shared sandbox. Use fictitious details only.
 2. Select **Open customer chat**. Try “कल शाम” for tomorrow evening or “நாளை மறுநாள் காலை” for the morning after tomorrow. A Sunday request gets alternative dates. Check the proposed calendar day.
 3. Change the slot or confirm it. Check the **Recovery action** and **Activity timeline** in the desk. Repeat “Yes” and check that only one booking exists.
 4. Select **Take over**, send a manual response, then **Return to agent**. See **Analytics** for denominators and estimated cost. **Settings** controls each brand’s tone, languages, actions and reminder timing.
@@ -95,12 +95,11 @@ The browser regression uses an isolated SQLite database and a simulated TMS. The
 Both endpoints accept JSON without a browser session. Use the AWB and key from the **same** sandbox tenant. The opening request performs a filtered lookup. Store the opaque ID privately. The examples use placeholders.
 
 ```sh
-BASE=https://relay-ndr-rescue-2026.techsawyer250.chatgpt.site
-curl -sS -X POST "$BASE/api/eval/conversations" \
+curl -sS -X POST "https://relay-delivery-ndr.vercel.app/api/eval/conversations" \
   -H 'Content-Type: application/json' \
   -d '{"awb":"<tenant-awb>","tms_api_key":"<tenant-key>"}'
 
-curl -sS -X POST "$BASE/api/eval/conversations/<conversation-id>/messages" \
+curl -sS -X POST "https://relay-delivery-ndr.vercel.app/api/eval/conversations/<conversation-id>/messages" \
   -H 'Content-Type: application/json' \
   -d '{"text":"Please try tomorrow evening"}'
 ```

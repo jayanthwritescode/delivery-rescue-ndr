@@ -1,8 +1,8 @@
 # Deploy and operate Relay
 
-[Public desk](https://relay-ndr-rescue-2026.techsawyer250.chatgpt.site) · [Health and deployed Git SHA](https://relay-ndr-rescue-2026.techsawyer250.chatgpt.site/api/health) · [Source on main](https://github.com/jayanthwritescode/delivery-rescue-ndr)
+[Public desk](https://relay-delivery-ndr.vercel.app) · [API health and backend Git SHA](https://relay-delivery-ndr.vercel.app/api/health) · [Source on main](https://github.com/jayanthwritescode/delivery-rescue-ndr)
 
-There are two complete runtime targets. The live service uses a Cloudflare Worker and managed D1 through Sites. The portable container uses Node 24 and SQLite on persistent storage. Use a different **sandbox** account for each independent installation. Never put production shipments on the shared, unauthenticated demo.
+There are two complete runtime targets. Vercel serves the live web app and forwards API requests to a Cloudflare Worker with managed D1 through Sites. The portable container uses Node 24 and SQLite on persistent storage. Use a different **sandbox** account for each independent installation. Never put production shipments on the shared, unauthenticated demo.
 
 ## Local setup
 
@@ -54,7 +54,7 @@ Use a minimal environment file containing only server settings. Keep one always-
 
 ## Vercel web deployment
 
-The [Vercel desk](https://delivery-rescue-ndr.vercel.app) builds from `main` using [vercel.json](../vercel.json). Vite generates `dist/client/index.html`. Publish only `dist/client` so the browser receives the app at the root and the Node and Worker bundles stay outside the public directory. The customer route `/chat/:token` loads that same index on direct visits and reloads.
+The [Vercel desk](https://relay-delivery-ndr.vercel.app) builds from `main` using [vercel.json](../vercel.json). Vite generates `dist/client/index.html`. Publish only `dist/client` so the browser receives the app at the root and the Node and Worker bundles stay outside the public directory. The customer route `/chat/:token` loads that same index on direct visits and reloads.
 
 Vercel forwards `/api/*` requests to the public Relay Worker through an [external rewrite](https://vercel.com/docs/routing/rewrites). Both URLs use the same D1 records, TMS credentials and reminder schedule. No new database, scheduler or Vercel secrets are needed. The Worker must remain available. Check the frontend commit in Vercel's deployment details. The version at `/api/health` identifies the Worker release. Publish backend changes through Sites separately.
 
@@ -64,7 +64,7 @@ Vercel forwards `/api/*` requests to the public Relay Worker through an [externa
 2. Set the hosted demo key, stable secret, evaluator switch and synthetic phone digest as secret runtime values. Sites applies the ordered SQL migrations before Worker publication. Append new migrations and preserve applied files.
 3. Build from a clean, pushed commit with `npm ci && npm run build`. The build emits a Worker module at `dist/server/index.js` with the React assets, and a separate Node entry at `dist/server.js`. The Worker needs the D1 binding. A static-only upload cannot run the desk.
 4. Publish the exact commit and its packaged output through the Sites source and deployment workflow. In Codex, ask Sites to update this existing project from the clean checkout, preserving D1, secrets and public access. Sites uses its own source publishing workflow. A GitHub push runs CI but does not update the public Worker by itself.
-5. Compare the release SHA, verify anonymous access and run the smoke suite below. Roll back code by publishing a compatible previous release. Database changes persist independently, so make schema changes backward compatible.
+5. Compare the API health SHA with the published Worker commit, verify anonymous access and run the smoke suite below. Roll back code by publishing a compatible previous release. Database changes persist independently, so make schema changes backward compatible.
 
 The [maintenance workflow](https://github.com/jayanthwritescode/delivery-rescue-ndr/actions/workflows/maintenance.yml) requests a wake-up every ten minutes. It uses a [standard public runner](https://docs.github.com/en/billing/concepts/product-billing/github-actions) and carries no credentials. Each POST to `/api/maintenance` accepts only an empty JSON object. The caller cannot choose a clock, shipment or action. The server advances due tasks, and the runner repeats bounded batches while work remains. The dashboard also advances due work on reads. The customer chat checks its own deadline. All state, quotas and claims live in SQL. [GitHub schedules can be delayed](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule), so deadlines are eligibility times. Monitor the last sync, pending operations and workflow history. Use a monitored queue or native scheduler with alarms for contractual response times.
 
@@ -73,8 +73,8 @@ The [maintenance workflow](https://github.com/jayanthwritescode/delivery-rescue-
 ```sh
 git fetch origin main
 git rev-parse HEAD origin/main
-curl --fail https://relay-ndr-rescue-2026.techsawyer250.chatgpt.site/api/health
-npm run smoke -- https://relay-ndr-rescue-2026.techsawyer250.chatgpt.site
+curl --fail https://relay-delivery-ndr.vercel.app/api/health
+npm run smoke -- https://relay-delivery-ndr.vercel.app
 ```
 
 The smoke command **creates and mutates five fresh test shipments** using the independent evaluator key. Send it only to a trusted Relay deployment. It checks JSON envelopes, no mutation before confirmation, the address serviceability path, duplicate consent, STOP silence, shipment fields, exactly one external event and cross-tenant isolation. Quota waits are intentional.
