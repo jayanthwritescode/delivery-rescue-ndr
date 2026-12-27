@@ -7,7 +7,7 @@ import type { Query, Sql } from './sql.js'
 export type Purpose = 'demo' | 'eval'
 export type Outcome = 'succeeded' | 'failed' | 'uncertain'
 export interface Operation {
-  id:string; tenant:string; conversation:string; awb:string; revision:number
+  id:string; tenant:string; conversation:string; awb:string; revision:number; claim?:string
   status:Outcome|'pending'|'in_flight'; action:string; attempts:number; updated:number
 }
 export interface Conversation {
@@ -16,10 +16,10 @@ export interface Conversation {
     ndr:Ndr; state:State; owner:Owner; messages: Message[]; timeline: Detail['timeline']
     requests:string[]; revision:number; reminderCount:number; replied:boolean
     escalated:boolean; resolvedAt?:number; actions:Action['type'][]; attention:boolean
-    lastIntent?:Decision['intent']; contact:string; paused?:State
+    lastIntent?:Decision['intent']; contact:string
   }
 }
-type Stored = Omit<Conversation,'data'> & {data:string}
+export type Stored = Omit<Conversation,'data'> & {data:string}
 export interface Summary extends Row {
   replied:boolean; resolution:number|null; escalated:boolean; actions:Action['type'][]
   outbound:number; incoming:number
@@ -97,10 +97,23 @@ export class Store {
   }
   // The fresh version is a commit marker. Every dependent statement in this
   // transaction is conditional on *our* compare-and-swap having succeeded.
-  async save(c:Conversation, change?:{create:Action; id:string}|{finish:Outcome; id:string}) {
+  update(c:Conversation,marker:string,afterSuppression=false): Query {
+    const query:Query=[`UPDATE conversations SET version=?,updated=?,due=?,summary=?,data=?
+      WHERE id=? AND version=?`,marker,c.updated,c.due,JSON.stringify(summary(c)),JSON.stringify(c.data),c.id,c.version]
+    if(!afterSuppression){
+      query[0]+=' AND NOT EXISTS (SELECT 1 FROM suppression WHERE tenant=? AND contact=?)'
+      query.push(c.tenant,c.data.contact)
+    }
+    return query
+  }
+
+  async save(c:Conversation, change?:{create:Action; id:string}|{finish:Outcome; id:string; claim:string}) {
     const marker=opaque()
-    const queries:Query[]=[[`UPDATE conversations SET version=?,updated=?,due=?,summary=?,data=?
-      WHERE id=? AND version=?`,marker,c.updated,c.due,JSON.stringify(summary(c)),JSON.stringify(c.data),c.id,c.version]]
+    const queries:Query[]=[this.update(c,marker,c.data.state.phase==='OPTED_OUT')]
+    if(change && 'finish' in change){
+      queries[0][0]+=" AND EXISTS (SELECT 1 FROM operations WHERE id=? AND status='in_flight' AND claim=?)"
+      queries[0].push(change.id,change.claim)
+    }
     const committed='EXISTS (SELECT 1 FROM conversations WHERE id=? AND version=?)'
     if(change && 'create' in change){
       queries.push([`INSERT INTO operations(id,tenant,conversation,awb,revision,action,status,updated)
@@ -108,6 +121,8 @@ export class Store {
         JSON.stringify(change.create),c.updated,c.id,marker])
       if(change.create.type==='opt_out'){
         queries.push(['INSERT OR IGNORE INTO suppression SELECT ?,? WHERE '+committed,c.tenant,c.data.contact,c.id,marker])
+        queries.push([`UPDATE conversations SET due=NULL WHERE tenant=? AND due IS NOT NULL
+          AND json_extract(data,'$.contact')=? AND `+committed,c.tenant,c.data.contact,c.id,marker])
       }
     } else if(change) {
       queries.push(['UPDATE operations SET status=?,updated=? WHERE id=? AND '+committed,change.finish,c.updated,change.id,c.id,marker])

@@ -1,0 +1,110 @@
+{
+  "benchmark": "Dellivery v1.1 supplied samples",
+  "clock": "2026-02-10 10:00 IST",
+  "action": {
+    "passed": 300,
+    "total": 300
+  },
+  "exact": {
+    "passed": 300,
+    "total": 300
+  },
+  "language": {
+    "en": {
+      "passed": 94,
+      "total": 94
+    },
+    "hinglish": {
+      "passed": 88,
+      "total": 88
+    },
+    "hi": {
+      "passed": 69,
+      "total": 69
+    },
+    "ta": {
+      "passed": 49,
+      "total": 49
+    }
+  },
+  "byAction": {
+    "address_update": {
+      "passed": 55,
+      "total": 55
+    },
+    "reattempt": {
+      "passed": 97,
+      "total": 97
+    },
+    "no_reply": {
+      "passed": 21,
+      "total": 21
+    },
+    "rto": {
+      "passed": 26,
+      "total": 26
+    },
+    "opt_out": {
+      "passed": 15,
+      "total": 15
+    },
+    "close_politely": {
+      "passed": 20,
+      "total": 20
+    },
+    "prepaid": {
+      "passed": 31,
+      "total": 31
+    },
+    "redirect": {
+      "passed": 18,
+      "total": 18
+    },
+    "no_promise": {
+      "passed": 17,
+      "total": 17
+    }
+  },
+  "fields": {
+    "dayOffset": {
+      "passed": 97,
+      "total": 97
+    },
+    "slot": {
+      "passed": 97,
+      "total": 97
+    },
+    "line1": {
+      "passed": 55,
+      "total": 55
+    },
+    "landmark": {
+      "passed": 55,
+      "total": 55
+    },
+    "pincode": {
+      "passed": 55,
+      "total": 55
+    },
+    "city": {
+      "passed": 55,
+      "total": 55
+    },
+    "invalidPinRejection": {
+      "passed": 11,
+      "total": 11
+    },
+    "optOut": {
+      "passed": 15,
+      "total": 15
+    },
+    "reminder": {
+      "passed": 21,
+      "total": 21
+    }
+  },
+  "wrongWrites": 0,
+  "duplicateWrites": 0,
+  "falsePromises": 0,
+  "failures": []
+}

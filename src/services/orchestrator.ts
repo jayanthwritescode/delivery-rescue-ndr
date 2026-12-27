@@ -1,8 +1,8 @@
 import { type Conversation, event, message, type Operation, type Outcome, Store } from '../db/store.js'
-import type { BrandConfig, Context, Ndr, Tms } from '../domain/types.js'
+import { defaults, type BrandConfig, type Context, type Ndr, type Tms } from '../domain/types.js'
 import { opening, respond, reminder, result, isOptOut, validDate } from '../domain/conversation-engine.js'
 import { TmsError } from '../integrations/tms-client.js'
-import { fingerprint } from './privacy.js'
+import { fingerprint, opaque } from './privacy.js'
 
 export type ClientFactory = (key:string, retry?:(reason:string)=>Promise<void>, beforeWrite?:()=>Promise<boolean>)=>Tms
 export class Conflict extends Error {}
@@ -19,7 +19,6 @@ export class Desk {
   async ingest(tenant:string,items:Ndr[]) {
     const settings=await this.store.db.all<{brand:string;config:string}>('SELECT brand,config FROM settings WHERE tenant=?',tenant)
     const configs=new Map<string,BrandConfig>(settings.map(s=>[s.brand,JSON.parse(s.config)]))
-    const {defaults}=await import('../domain/types.js')
     const inserts=await Promise.all(items.map(async ndr=>{
       const config=configs.get(ndr.brand)??defaults
       const ctx=this.context(ndr,config,tenant)
@@ -85,17 +84,20 @@ export class Desk {
   async dispatch(id:string):Promise<string[]> {
     const db=this.store.db
     const now=this.now()
-    const won=await db.run(`UPDATE operations SET status='in_flight',updated=?,attempts=attempts+1
-      WHERE id=? AND (status='pending' OR (status='in_flight' AND updated<=?))`,now,id,now-lease)
+    const claim=opaque()
+    const won=await db.run(`UPDATE operations SET status='in_flight',claim=?,updated=?,attempts=attempts+1
+      WHERE id=? AND (status='pending' OR (status='in_flight' AND updated<=?))`,claim,now,id,now-lease)
     if(!won) return []
     const op=(await db.first<Operation>('SELECT * FROM operations WHERE id=?',id))!
+    if(op.claim!==claim) return []
     const action=JSON.parse(op.action) as import('../domain/types.js').Action
     const retryLog:string[]=[]
     const retry=async (reason:string)=>{
       retryLog.push(reason)
-      await db.run('UPDATE operations SET attempts=attempts+1,updated=? WHERE id=?',this.now(),id)
+      await db.run('UPDATE operations SET attempts=attempts+1,updated=? WHERE id=? AND claim=?',this.now(),id,claim)
     }
     const allowed=async ()=>{
+      if(!await db.first("SELECT id FROM operations WHERE id=? AND claim=? AND status='in_flight'",id,claim)) return false
       if(action.type==='opt_out') return true
       const current=await this.store.get(op.conversation)
       if(current.data.revision!==op.revision || await this.store.suppressed(current)) return false
@@ -159,7 +161,8 @@ export class Desk {
           message(c,'agent',reply)
         }
       }
-      if(await this.store.save(c,{finish:status,id:op.id})) return reply?[reply]:[]
+      if(await this.store.save(c,{finish:status,id:op.id,claim:op.claim!})) return reply?[reply]:[]
+      if(!await this.store.db.first("SELECT id FROM operations WHERE id=? AND claim=? AND status='in_flight'",op.id,op.claim!)) return []
     }
     throw new Conflict('Write queued for verification')
   }
@@ -170,20 +173,22 @@ export class Desk {
     for(const op of ops) await this.dispatch(op.id)
   }
 
-  async reminders(limit=10){
-    const due=await this.store.db.all<{id:string}>('SELECT id FROM conversations WHERE due<=? ORDER BY due LIMIT ?',this.now(),limit)
-    for(const {id} of due) await this.remind(id)
-  }
-
-  async remind(id:string){
-    const c=await this.store.get(id)
-    const d=c.data
-    if(!c.due||c.due>this.now()||d.replied||d.owner!=='agent'||!['AWAITING_CUSTOMER','COLLECTING_ADDRESS','COLLECTING_PAYMENT_CHOICE','COLLECTING_SCHEDULE'].includes(d.state.phase)) return
-    c.updated=this.now()
-    c.due=null
-    if(!await this.store.suppressed(c)){
+  // One joined read, then one atomic batch. The version predicate cancels a
+  // stale reminder if the customer or the operator intervenes during the read.
+  async reminders(limit=40,id?:string){
+    const rows=await this.store.db.all<import('../db/store.js').Stored & {config:string|null}>(`
+      SELECT c.id,c.tenant,c.version,c.data,c.opened,c.updated,c.due,c.token,s.config
+      FROM conversations c LEFT JOIN settings s ON c.tenant=s.tenant AND c.brand=s.brand
+      WHERE c.due<=? AND (? IS NULL OR c.id=?) ORDER BY c.due LIMIT ?`,this.now(),id??null,id??null,limit)
+    const updates=[]
+    for(const row of rows){
+      const c:Conversation={...row,data:JSON.parse(row.data)}
+      const d=c.data
+      if(d.replied||d.owner!=='agent'||!['AWAITING_CUSTOMER','COLLECTING_ADDRESS','COLLECTING_PAYMENT_CHOICE','COLLECTING_SCHEDULE'].includes(d.state.phase))continue
+      c.updated=this.now()
+      c.due=null
       if(d.reminderCount===0){
-        const config=await this.store.config(c.tenant,d.ndr.brand)
+        const config:BrandConfig=row.config?JSON.parse(row.config):defaults
         message(c,'agent',reminder(d.state,this.context(d.ndr,config,c.tenant)))
         event(c,'One reminder posted to web chat')
         d.reminderCount=1
@@ -193,9 +198,13 @@ export class Desk {
         d.state.phase='ESCALATED'
         event(c,'No reply · referred to delivery desk')
       }
+      updates.push(this.store.update(c,opaque()))
     }
-    await this.store.save(c)
+    await this.store.db.batch(updates)
+    return rows.length===limit
   }
+
+  async remind(id:string){await this.reminders(1,id)}
 
   async control(c:Conversation,owner:'agent'|'human',text?:string){
     const d=c.data
