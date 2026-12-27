@@ -1,0 +1,31 @@
+name: Advance due Relay work
+on:
+  schedule:
+    - cron: '4,14,24,34,44,54 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/maintenance.yml']
+permissions: {}
+concurrency:
+  group: relay-maintenance
+  cancel-in-progress: false
+jobs:
+  wake:
+    if: github.repository == 'jayanthwritescode/delivery-rescue-ndr'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Advance bounded batches using the server clock
+        run: |
+          set -eu
+          for batch in $(seq 1 55); do
+            reply=$(curl --fail --silent --show-error --retry 2 --max-time 45 \
+              -H 'Content-Type: application/json' -d '{}' \
+              https://relay-ndr-rescue-2026.techsawyer250.chatgpt.site/api/maintenance)
+            if ! jq -e '.more == true' >/dev/null <<< "$reply"; then
+              jq -e '.more == false' >/dev/null <<< "$reply"
+              break
+            fi
+            sleep 4
+          done
