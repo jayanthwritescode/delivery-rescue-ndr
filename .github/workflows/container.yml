@@ -29,8 +29,10 @@ jobs:
           set -eu
           export RELAY_SECRET="$(openssl rand -hex 32)"
           docker run -d --name relay -p 127.0.0.1:3000:3000 -e RELAY_SECRET -v relay-data:/data relay
-          curl --fail --retry 5 --retry-connrefused --silent http://127.0.0.1:3000/api/health
+          trap 'docker logs relay' EXIT
+          curl --fail --retry 5 --retry-all-errors --show-error --silent http://127.0.0.1:3000/api/health
           curl --fail --silent http://127.0.0.1:3000/ | grep 'Delivery recovery desk'
+          docker exec relay node -e 'new (require("node:sqlite").DatabaseSync)("/data/relay.sqlite").exec("CREATE TABLE restart_probe(value TEXT)")'
           docker restart relay
-          curl --fail --retry 5 --retry-connrefused --silent http://127.0.0.1:3000/api/health
-          docker exec relay test -s /data/relay.sqlite
+          curl --fail --retry 5 --retry-all-errors --show-error --silent http://127.0.0.1:3000/api/health
+          docker exec relay node -e 'new (require("node:sqlite").DatabaseSync)("/data/relay.sqlite").exec("SELECT value FROM restart_probe")'
