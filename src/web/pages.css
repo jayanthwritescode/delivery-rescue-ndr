@@ -1,0 +1,75 @@
+.register { flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
+.register>.spread:first-child { padding:18px 22px; }
+.register .search-tools { width:min(360px,100%); }
+.register .scroll { flex:1; }
+.register table { border-collapse:separate; border-spacing:0; width:100%; font-size:12.5px; color:var(--secondary); }
+.register td,.register th { padding:14px 13px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap; }
+.register th {
+  position:sticky; top:0; padding-block:11px; z-index:1; font-weight:600; color:var(--secondary);
+  background:var(--subtle); border-top:1px solid var(--line); font-size:12px;
+}
+.register td:first-child,.register th:first-child { padding-left:22px; }
+.register tbody tr { cursor:pointer; }
+.register tbody tr:hover,.register tbody tr:focus-within { background:#f3faf7; }
+.register td .lucide { vertical-align:middle; color:var(--muted); }
+.register .paging { padding-inline:22px; }
+
+.page-heading { margin:6px 0 20px; }
+.analytics,.settings { flex:1; padding:3px 3px 20px; }
+.analytics .metrics { margin-bottom:var(--gap); }
+.analysis-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--gap); }
+.analysis-grid article { padding:22px; }
+.analysis-grid h2 { margin-bottom:20px; }
+.ratios,.bars { display:flex; flex-direction:column; }
+.ratios { gap:14px; }
+.ratios .spread { margin-bottom:3px; }
+.ratios strong { color:var(--green); font-size:15px; }
+.bar+.bar { margin-top:14px; }
+.rail { height:7px; background:#edf3f1; border-radius:3px; overflow:hidden; margin-top:6px; }
+.rail i { display:block; background:#26927c; height:100%; border-radius:3px; }
+.bars:nth-child(3) .rail i { background:#718ebe; }
+.outcomes dl { gap:15px; }
+.outcomes dd { font-size:15px; }
+.outcomes dt { font-size:13px; }
+.outcomes p { margin-top:17px; }
+.economics .row { align-items:baseline; margin-bottom:10px; }
+.economics .row strong { font-weight:660; font-size:26px; line-height:1.2; letter-spacing:-.035em; }
+.economics p+p { margin-top:11px; }
+.analysis-grid p { line-height:1.6; }
+
+.settings { width:min(100%,900px); align-self:center; }
+.settings select { min-width:230px; padding:10px 13px; font-weight:550; }
+.config fieldset { border:0; padding:0; margin:0; min-width:0; }
+.config section { display:grid; grid-template-columns:1fr 1.5fr; gap:32px; padding:28px; }
+.config section+section { border-top:1px solid var(--line); }
+.config h3 { margin-bottom:6px; }
+.config p { color:var(--muted); font-size:12.5px; line-height:1.55; max-width:30ch; }
+.config p.danger { color:var(--red); margin-top:10px; }
+.tone { gap:3px; width:max-content; background:var(--subtle); padding:3px; border-radius:9px; border:1px solid var(--line); margin-bottom:19px; }
+.tone button { text-transform:capitalize; font-size:12.5px; font-weight:530; padding:6px 16px; border-radius:6px; color:var(--muted); }
+.tone [aria-pressed=true] { color:var(--green); background:white; box-shadow:0 1px 3px #09231618; }
+.choices { display:grid; grid-template-columns:1fr 1fr; gap:15px; }
+.choices label { display:flex; align-items:center; gap:9px; cursor:pointer; }
+.delays { display:grid; gap:12px; }
+.delay { display:flex; justify-content:space-between; align-items:center; gap:14px; }
+.delay span { color:var(--muted); }
+.delay input { width:82px; font-weight:540; color:var(--ink); }
+.config footer { padding:20px 28px; border-top:1px solid var(--line); }
+.settings-tip { margin:18px 2px 0; font-size:12.5px; }
+
+@media (max-width:1100px) {
+  .analysis-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width:760px) {
+  .register>.spread:first-child { padding:14px; }
+  h1 { font-size:19px; }
+  .config section { grid-template-columns:1fr; gap:17px; padding:21px; }
+  .config p { max-width:none; }
+  .config footer { padding:14px 19px; }
+  .analysis-grid article { padding:17px; }
+}
+@media (max-width:620px) {
+  .analysis-grid { grid-template-columns:minmax(0,1fr); }
+  .settings select { width:100%; }
+  .delay { font-size:12px; }
+}
