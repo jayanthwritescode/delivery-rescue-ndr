@@ -1,4 +1,4 @@
-import type { BrandConfig, Language, Phase, Reason, State, Action } from './domain/types.js'
+import type { BrandConfig, Language, Phase, Reason, State, Action, Slot } from './domain/types.js'
 export type Owner = 'agent' | 'human'
 export interface Row {
   id: string
@@ -15,6 +15,10 @@ export interface Row {
 }
 export interface Message { role: 'agent'|'customer'|'operator'; text: string; at: string }
 export interface Chat {
+  reason?: Reason
+  allowed?: BrandConfig['actions']
+  date?: string
+  slot?: Slot
   brand: string
   awb: string
   language: Language
@@ -24,6 +28,8 @@ export interface Chat {
 }
 export interface Detail extends Row {
   token: string
+  nextDue?: string
+  reminderCount?: number
   phone: string
   city: string
   remark: string
@@ -79,5 +85,5 @@ export const api = {
   settings: (brand:string) => request<BrandConfig>('settings?brand='+encodeURIComponent(brand)),
   save: (brand:string,config:BrandConfig) => request<BrandConfig>('settings',{brand,config}),
   chat: (token:string) => request<Chat>('chat/'+token),
-  send: (token:string,text:string) => request<Chat>('chat/'+token,{text, messageId:crypto.randomUUID()})
+  send: (token:string,text:string,messageId = crypto.randomUUID()) => request<Chat>('chat/'+token,{text, messageId})
 }

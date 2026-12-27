@@ -42,7 +42,7 @@ export function summary(c:Conversation): Summary {
 }
 export class Store {
   private readonly cipher
-  constructor(readonly db:Sql, private readonly secret:string) { this.cipher=vault(secret) }
+  constructor(readonly db:Sql, private readonly secret:string, private readonly sharedSandboxContact?:string) { this.cipher=vault(secret) }
   identity(purpose:Purpose,key:string) { return fingerprint(this.secret+':'+purpose+':'+key) }
   async tenant(purpose:Purpose,key:string) {
     const id=await this.identity(purpose,key)
@@ -71,7 +71,11 @@ export class Store {
     return !!await this.db.first('SELECT 1 FROM suppression WHERE tenant=? AND contact=?',c.tenant,c.data.contact)
   }
   async prepare(tenant:string,ndr:Ndr,decision:Decision,now:number,config:BrandConfig):Promise<Query> {
-    const contact=await fingerprint(this.secret+':'+tenant+':'+(ndr.customer.phone || ndr.awb))
+    // The sandbox assigns one dummy phone to independent synthetic fixtures.
+    // Never use that sentinel as a shared customer identity.
+    const phone=ndr.customer.phone
+    const scoped=!phone || (this.sharedSandboxContact && await fingerprint(phone)===this.sharedSandboxContact)
+    const contact=await fingerprint(this.secret+':'+tenant+':'+(scoped?ndr.awb:phone))
     const c:Conversation={
       id:opaque(),tenant,token:opaque(),version:opaque(),opened:now,updated:now,due:now+config.reminderMinutes*60000,
       data:{ndr:{...ndr,customer:{...ndr.customer,phone:maskPhone(ndr.customer.phone),name:maskName(ndr.customer.name)},

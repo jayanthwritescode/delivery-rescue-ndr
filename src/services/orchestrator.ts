@@ -1,0 +1,225 @@
+import { type Conversation, event, message, type Operation, type Outcome, Store } from '../db/store.js'
+import type { BrandConfig, Context, Ndr, Tms } from '../domain/types.js'
+import { opening, respond, reminder, result, isOptOut, validDate } from '../domain/conversation-engine.js'
+import { TmsError } from '../integrations/tms-client.js'
+import { fingerprint } from './privacy.js'
+
+export type ClientFactory = (key:string, retry?:(reason:string)=>Promise<void>)=>Tms
+export class Conflict extends Error {}
+const lease = 180_000
+
+export class Desk {
+  constructor(readonly store:Store, readonly client:ClientFactory, readonly now=Date.now) {}
+
+  context(ndr:Ndr, config:BrandConfig, tenant:string):Context {
+    return {ndr,now:new Date(this.now()),config,
+      serviceable:async pin=>this.client(await this.store.key(tenant)).serviceable(pin)}
+  }
+
+  async ingest(tenant:string,items:Ndr[]) {
+    const settings=await this.store.db.all<{brand:string;config:string}>('SELECT brand,config FROM settings WHERE tenant=?',tenant)
+    const configs=new Map<string,BrandConfig>(settings.map(s=>[s.brand,JSON.parse(s.config)]))
+    const {defaults}=await import('../domain/types.js')
+    const inserts=await Promise.all(items.map(async ndr=>{
+      const config=configs.get(ndr.brand)??defaults
+      const ctx=this.context(ndr,config,tenant)
+      return this.store.prepare(tenant,ndr,opening(ctx),this.now(),config)
+    }))
+    return (await this.store.db.batch(inserts)).reduce((a,b)=>a+b,0)
+  }
+
+  async turn(id:string,text:string,requestId?:string):Promise<string[]> {
+    for(let attempt=0;attempt<6;attempt++){
+      const c=await this.store.get(id)
+      const d=c.data
+      if(d.state.phase==='OPTED_OUT'||(requestId && d.requests.includes(requestId))||await this.store.suppressed(c)) return []
+      c.updated=this.now()
+      c.due=null
+      if(requestId) d.requests.push(requestId)
+      d.replied=true
+      message(c,'customer',text)
+      event(c,'Customer replied')
+      const stop=isOptOut(text)
+      if(!stop && (d.owner==='human'||['ESCALATED','CLOSED','RTO_CONFIRMED','WRITE_PENDING'].includes(d.state.phase))){
+        if(d.owner==='human') d.attention=true
+        if(await this.store.save(c)) return []
+        continue
+      }
+      const ctx=this.context(d.ndr,await this.store.config(c.tenant,d.ndr.brand),c.tenant)
+      const decision=await respond(d.state,text,ctx)
+      const action=decision.execute
+      if(d.state.language!==decision.state.language) event(c,'Language changed to '+decision.state.language)
+      d.state=decision.state
+      d.lastIntent=decision.intent
+      for(const item of decision.events??[]) event(c,item)
+      message(c,'agent',decision.reply)
+      const replies=decision.reply ? [decision.reply] : []
+      if(d.state.phase==='ESCALATED'){
+        d.attention=d.escalated=true
+        event(c,'Referred to delivery desk')
+      }
+      if(!action){
+        if(await this.store.save(c)) return replies
+        continue
+      }
+      d.revision++
+      if(action.type==='opt_out'){
+        d.state={phase:'OPTED_OUT',language:d.state.language}
+        d.attention=false
+        event(c,'Opt-out recorded · outreach suppressed')
+      }
+      const key=await fingerprint(JSON.stringify([c.tenant,d.ndr.awb,d.ndr.ndr_id,d.revision]))
+      event(c,'Write queued · '+action.type)
+      if(await this.store.save(c,{create:action,id:key})){
+        return [...replies,...await this.dispatch(key)]
+      }
+    }
+    throw new Conflict('The conversation changed. Please try again.')
+  }
+
+  // A crashed process leaves a pending intent or an expired in-flight claim.
+  // Re-read the original action and key; never synthesize a replacement.
+  async dispatch(id:string):Promise<string[]> {
+    const db=this.store.db
+    const now=this.now()
+    const won=await db.run(`UPDATE operations SET status='in_flight',updated=?,attempts=attempts+1
+      WHERE id=? AND (status='pending' OR (status='in_flight' AND updated<=?))`,now,id,now-lease)
+    if(!won) return []
+    const op=(await db.first<Operation>('SELECT * FROM operations WHERE id=?',id))!
+    const action=JSON.parse(op.action) as import('../domain/types.js').Action
+    const retryLog:string[]=[]
+    const retry=async (reason:string)=>{
+      retryLog.push(reason)
+      await db.run('UPDATE operations SET attempts=attempts+1,updated=? WHERE id=?',this.now(),id)
+    }
+    const tms=this.client(await this.store.key(op.tenant),retry)
+    const confirmed=()=>tms.applied(op.awb,action,id)
+    const allowed=async ()=>{
+      if(action.type==='opt_out') return true
+      const current=await this.store.get(op.conversation)
+      if(current.data.revision!==op.revision || await this.store.suppressed(current)) return false
+      return action.type!=='reattempt'||validDate(action.payload.date,new Date(this.now()))
+    }
+    let status:Outcome='uncertain'
+    try {
+      if(op.attempts>1 && await confirmed()) status='succeeded'
+      else if(!await allowed()) status='failed'
+      else {
+        await tms.write(op.awb,action,id)
+        status='succeeded'
+      }
+    }catch(error){
+      if(error instanceof TmsError && !error.transient) status='failed'
+      else {
+        try {
+          if(await confirmed()) status='succeeded'
+          else if(await allowed()){
+            await retry('Replaying original operation')
+            await tms.write(op.awb,action,id)
+            status='succeeded'
+          }
+        }catch{
+          // A second timeout is ambiguous. Reconciliation is read-only.
+          try { if(await confirmed()) status='succeeded' } catch { status='uncertain' }
+        }
+      }
+    }
+    return this.finish(op,status,retryLog)
+  }
+
+  private async finish(op:Operation,status:Outcome,retries:string[]):Promise<string[]> {
+    const action=JSON.parse(op.action) as import('../domain/types.js').Action
+    for(let i=0;i<8;i++){
+      const c=await this.store.get(op.conversation)
+      const d=c.data
+      const ctx=this.context(d.ndr,await this.store.config(c.tenant,d.ndr.brand),c.tenant)
+      c.updated=this.now()
+      let reply=''
+      for(const reason of retries) event(c,'TMS retry · '+reason)
+      event(c,'TMS '+status+' · '+action.type)
+      if(status==='succeeded'){
+        if(!d.actions.includes(action.type)) d.actions.push(action.type)
+        d.resolvedAt??=c.updated
+      }
+      if(d.revision===op.revision){
+        if(status!=='succeeded') d.attention=d.escalated=true
+        if(action.type!=='opt_out' && !await this.store.suppressed(c)){
+          const decision=result(d.state,action,status,ctx)
+          d.state=decision.state
+          if(d.owner==='agent') reply=decision.reply
+          message(c,'agent',reply)
+        }
+      }
+      if(await this.store.save(c,{finish:status,id:op.id})) return reply?[reply]:[]
+    }
+    throw new Conflict('Write queued for verification')
+  }
+
+  async recover(){
+    const ops=await this.store.db.all<{id:string}>(`SELECT id FROM operations WHERE status='pending'
+       OR (status='in_flight' AND updated<=?) ORDER BY updated LIMIT 3`,this.now()-lease)
+    for(const op of ops) await this.dispatch(op.id)
+  }
+
+  async reminders(limit=10){
+    const due=await this.store.db.all<{id:string}>('SELECT id FROM conversations WHERE due<=? ORDER BY due LIMIT ?',this.now(),limit)
+    for(const {id} of due) await this.remind(id)
+  }
+
+  async remind(id:string){
+    const c=await this.store.get(id)
+    const d=c.data
+    if(!c.due||c.due>this.now()||d.replied||d.owner!=='agent'||!['AWAITING_CUSTOMER','COLLECTING_ADDRESS','COLLECTING_PAYMENT_CHOICE','COLLECTING_SCHEDULE'].includes(d.state.phase)) return
+    c.updated=this.now()
+    c.due=null
+    if(!await this.store.suppressed(c)){
+      if(d.reminderCount===0){
+        const config=await this.store.config(c.tenant,d.ndr.brand)
+        message(c,'agent',reminder(d.state,this.context(d.ndr,config,c.tenant)))
+        event(c,'One reminder posted to web chat')
+        d.reminderCount=1
+        c.due=this.now()+config.escalationMinutes*60000
+      }else{
+        d.attention=d.escalated=true
+        d.state.phase='ESCALATED'
+        event(c,'No reply · referred to delivery desk')
+      }
+    }
+    await this.store.save(c)
+  }
+
+  async control(c:Conversation,owner:'agent'|'human',text?:string){
+    const d=c.data
+    if(d.state.phase==='OPTED_OUT'||await this.store.suppressed(c)) throw new Conflict('This customer opted out.')
+    c.updated=this.now()
+    if(text){
+      if(d.owner!=='human') throw new Conflict('Take over before replying.')
+      if(/https?:|www\.|\b(?:otp|upi pin|cvv|password|refund|discount|compensation|free delivery)\b|रिफंड|छूट|मुफ्त|தள்ளுபடி|இலவச|பணத்தைத் திருப்பி/i.test(text))
+        throw new Conflict('Avoid links, payment credentials and financial promises.')
+      message(c,'operator',text)
+      event(c,'Operator replied')
+    }else{
+      if(owner==='human'){
+        d.escalated=true
+        c.due=null
+        if(d.state.phase==='AWAITING_CONFIRMATION'){
+          delete d.state.pending
+          d.state.phase='AWAITING_CUSTOMER'
+          event(c,'Confirmation cleared for takeover')
+        }
+        event(c,'Human takeover')
+      }else{
+        if(d.state.phase==='ESCALATED'){
+          const pending=await this.store.db.first("SELECT id FROM operations WHERE conversation=? AND status='uncertain'",c.id)
+          if(pending) throw new Conflict('Verify the uncertain TMS operation first.')
+          d.state.phase='AWAITING_CUSTOMER'
+          delete d.state.pending
+        }
+        event(c,'Automation resumed')
+      }
+      d.owner=owner
+    }
+    d.attention=false
+    if(!await this.store.save(c)) throw new Conflict('A new message arrived. Please try again.')
+  }
+}
