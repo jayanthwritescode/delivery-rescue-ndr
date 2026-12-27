@@ -1,6 +1,15 @@
 import { type Conversation, event, message, type Operation, type Outcome, Store } from '../db/store.js'
-import { defaults, type BrandConfig, type Context, type Ndr, type Tms } from '../domain/types.js'
+import {
+  defaults,
+  type Action,
+  type BrandConfig,
+  type Context,
+  type Ndr,
+  type Tms,
+} from '../domain/types.js'
+import { say } from '../domain/responses.js'
 import { opening, respond, reminder, result, isOptOut, validDate } from '../domain/conversation-engine.js'
+import { disallowedPromise, normalize } from '../domain/language.js'
 import { TmsError } from '../integrations/tms-client.js'
 import { fingerprint, opaque } from './privacy.js'
 
@@ -11,6 +20,20 @@ export type ClientFactory = (
 ) => Tms
 export class Conflict extends Error {}
 const lease = 180_000
+
+function equivalent(a: Action, b: Action) {
+  if (a.type !== b.type) return false
+  if (a.type === 'reattempt' && b.type === 'reattempt') {
+    return a.payload.date === b.payload.date && a.payload.slot === b.payload.slot
+  }
+  if (a.type === 'address_update' && b.type === 'address_update') {
+    const clean = (s: string) => s.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim()
+    return (['line1', 'landmark', 'city', 'pincode'] as const).every(
+      (k) => clean(a.payload[k]) === clean(b.payload[k]),
+    )
+  }
+  return true
+}
 
 export class Desk {
   constructor(
@@ -88,6 +111,23 @@ export class Desk {
       }
       const ctx = this.context(d.ndr, await this.store.config(c.tenant, d.ndr.brand), c.tenant)
       const decision = await respond(d.state, text, ctx)
+      const proposed = decision.execute ?? decision.state.pending
+      if (proposed && proposed.type !== 'opt_out' && d.actions.includes(proposed.type)) {
+        const prior = await this.store.db.first<{ action: string }>(
+          `SELECT action FROM operations WHERE conversation=? AND status='succeeded'
+           AND json_extract(action,'$.type')=? ORDER BY revision DESC LIMIT 1`,
+          id,
+          proposed.type,
+        )
+        if (prior && equivalent(JSON.parse(prior.action), proposed)) {
+          d.state = { ...decision.state, phase: 'RESOLVED', pending: undefined }
+          const reply = say(d.state.language, 'done')
+          message(c, 'agent', reply)
+          event(c, 'Existing TMS change matched · no new write')
+          if (await this.store.save(c)) return [reply]
+          continue
+        }
+      }
       const action = decision.execute
       // A competing turn won the previous compare-and-swap. Consent belongs
       // to the proposal the customer saw, never to a newly installed one.
@@ -334,8 +374,9 @@ export class Desk {
     if (text) {
       if (d.owner !== 'human') throw new Conflict('Take over before replying.')
       if (
-        /https?:|www\.|\b(?:otp|upi pin|cvv|password|refund|discount|compensation|free delivery)\b|रिफंड|छूट|मुफ्त|தள்ளுபடி|இலவச|பணத்தைத் திருப்பி/i.test(
-          text,
+        disallowedPromise(normalize(text)) ||
+        /https?:|www\.|upi:\/\/|\b(?:otp|upi\s*pin|cvv|password|card (?:details|number)|bank details)\b|ओटीपी|पिन भेज|தள்ளுபடி|பணத்தைத் திருப்பி|ஓடிபி/i.test(
+          normalize(text),
         )
       )
         throw new Conflict('Avoid links, payment credentials and financial promises.')

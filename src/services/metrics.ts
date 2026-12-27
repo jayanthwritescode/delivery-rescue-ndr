@@ -16,15 +16,43 @@ export function rates(env: Record<string, string | undefined>): Metrics['rates']
   }
 }
 
-export function measure(
-  rows: Summary[],
-  costs: Metrics['rates'],
-  pending: number,
-  failed: number,
-): Metrics {
+type Timed = Summary & { opened: number }
+
+// A second failed attempt can create another NDR for an existing shipment.
+// Aggregate flags and elapsed time by AWB, but count actual channel usage.
+function shipments(rows: Timed[]) {
+  const distinct = new Map<string, Timed>()
+  for (const row of rows) {
+    const prior = distinct.get(row.awb)
+    if (!prior) {
+      distinct.set(row.awb, row)
+      continue
+    }
+    const opened = Math.min(prior.opened, row.opened)
+    const resolved = Math.min(
+      prior.resolution === null ? Infinity : prior.opened + prior.resolution,
+      row.resolution === null ? Infinity : row.opened + row.resolution,
+    )
+    distinct.set(row.awb, {
+      ...prior,
+      opened,
+      resolution: Number.isFinite(resolved) ? resolved - opened : null,
+      actions: [...new Set([...prior.actions, ...row.actions])],
+      replied: prior.replied || row.replied,
+      attention: prior.attention || row.attention,
+      escalated: prior.escalated || row.escalated,
+      outbound: prior.outbound + row.outbound,
+      incoming: prior.incoming + row.incoming,
+    })
+  }
+  return distinct
+}
+
+export function measure(rows: Timed[], costs: Metrics['rates'], pending: number, failed: number): Metrics {
+  const distinct = shipments(rows)
   const m: Metrics = {
     rates: costs,
-    total: rows.length,
+    total: distinct.size,
     contacted: 0,
     replied: 0,
     resolved: 0,
@@ -46,6 +74,10 @@ export function measure(
     obj[key] = (obj[key] ?? 0) + 1
   }
   for (const row of rows) {
+    count(m.byReason, row.reason)
+    count(m.byLanguage, row.language)
+  }
+  for (const row of distinct.values()) {
     if (row.outbound) m.contacted++
     if (row.replied) m.replied++
     if (row.escalated) m.escalated++
@@ -56,8 +88,6 @@ export function measure(
     }
     if (row.actions.includes('rto')) m.rto++
     if (row.actions.some((a) => ['reattempt', 'address_update', 'prepaid'].includes(a))) m.rescued++
-    count(m.byReason, row.reason)
-    count(m.byLanguage, row.language)
     for (const action of row.actions) count(m.byAction, action)
     m.estimatedCost +=
       costs.outbound * row.outbound +
@@ -83,8 +113,8 @@ export async function dashboard(
 ): Promise<Dashboard> {
   const { tenant, desk } = sync
   const [data, ops, status] = await Promise.all([
-    desk.store.db.all<{ summary: string }>(
-      'SELECT summary FROM conversations WHERE tenant=? ORDER BY updated DESC',
+    desk.store.db.all<{ summary: string; opened: number }>(
+      'SELECT summary,opened FROM conversations WHERE tenant=? ORDER BY updated DESC',
       tenant,
     ),
     desk.store.db.all<{ status: string; n: number }>(
@@ -93,7 +123,7 @@ export async function dashboard(
     ),
     sync.status(),
   ])
-  const all: Summary[] = data.map((x) => JSON.parse(x.summary))
+  const all: Timed[] = data.map((x) => ({ ...JSON.parse(x.summary), opened: x.opened }))
   const counts = Object.fromEntries(ops.map((o) => [o.status, o.n]))
   const metrics = measure(
     all,

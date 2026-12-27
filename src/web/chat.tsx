@@ -159,22 +159,22 @@ const copy = {
   en: {
     yes: 'Yes, correct', no: 'No', pay: 'Pay online', later: 'Tomorrow', after: 'Day after tomorrow',
     slots: ['morning','afternoon','evening'], refuse: 'Return the order', placeholder: 'Type a message',
-    privacy: 'Never share an OTP, card details or UPI PIN.', stopped: 'You opted out of delivery messages.',
+    privacy: 'Use test details only. Never share an OTP or PIN.', stopped: 'You opted out of delivery messages.',
   },
   hinglish: {
     yes: 'Haan sahi hai', no: 'Nahi', pay: 'UPI se pay karna hai', later: 'Kal', after: 'Parso',
     slots: ['subah','dopahar','shaam'], refuse: 'Wapas bhej do', placeholder: 'Message likhein',
-    privacy: 'OTP, card details ya UPI PIN kabhi share na karein.', stopped: 'Delivery messages band hain.',
+    privacy: 'Sirf demo details likhein. OTP ya PIN share na karein.', stopped: 'Delivery messages band hain.',
   },
   hi: {
     yes: 'हाँ, सही है', no: 'नहीं', pay: 'ऑनलाइन भुगतान', later: 'कल', after: 'परसों',
     slots: ['सुबह','दोपहर','शाम'], refuse: 'वापस भेज दें', placeholder: 'मैसेज लिखें',
-    privacy: 'ओटीपी, कार्ड की जानकारी या यूपीआई पिन कभी साझा न करें।', stopped: 'डिलीवरी के मैसेज बंद हैं।',
+    privacy: 'सिर्फ़ डेमो जानकारी दें। ओटीपी या पिन साझा न करें।', stopped: 'डिलीवरी के मैसेज बंद हैं।',
   },
   ta: {
     yes: 'ஆம், சரி', no: 'இல்லை', pay: 'ஆன்லைனில் பணம் செலுத்த', later: 'நாளை', after: 'நாளை மறுநாள்',
     slots: ['காலை','மதியம்','மாலை'], refuse: 'திருப்பி அனுப்புங்கள்', placeholder: 'செய்தி எழுதுங்கள்',
-    privacy: 'OTP, கார்டு விவரங்கள் அல்லது UPI PIN பகிர வேண்டாம்.', stopped: 'டெலிவரி செய்திகள் நிறுத்தப்பட்டுள்ளன.',
+    privacy: 'மாதிரி விவரங்களை மட்டும் தரவும். OTP, PIN பகிர வேண்டாம்.', stopped: 'டெலிவரி செய்திகள் நிறுத்தப்பட்டுள்ளன.',
   },
 }
 
@@ -221,7 +221,7 @@ export function CustomerChat({token}: {token: string}) {
             </div>
           </div>
           <span className="customer-live row mini"><MessageCircle/>{error ? 'Reconnecting' :
-            chat.owner === 'human' ? 'Operator' : 'Relay chat'}</span>
+            chat.owner === 'human' ? 'Operator' : 'Sandbox chat'}</span>
         </header>
         <Messages messages={chat.messages}/>
         <footer>

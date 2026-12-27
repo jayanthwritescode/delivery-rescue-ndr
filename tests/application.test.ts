@@ -256,3 +256,47 @@ it('redacts secrets, phones and addresses from previews and binds encrypted keys
   expect(await v.open('first', encrypted)).toBe('secret-credential')
   await expect(v.open('second', encrypted)).rejects.toThrow()
 })
+
+it('counts two NDRs on a single AWB as one contacted and rescued shipment', async () => {
+  const { desk, demo, app, move } = environment()
+  const job = await demo()
+  await job.step()
+  move(4)
+  await desk.ingest(job.tenant, [{ ...fixture, ndr_id: 'later-incident', attempt_no: 2 }])
+  const c = (await desk.store.lookup('tenant=? AND ndr=?', job.tenant, 'later-incident'))!
+  await desk.turn(c.id, 'Pay online')
+  await desk.turn(c.id, 'Yes')
+  const data = (await (await app.request('/api/desk')).json()) as Dashboard
+  expect(data.count).toBe(2)
+  expect(data.metrics).toMatchObject({
+    total: 1,
+    contacted: 1,
+    rescued: 1,
+    medianMinutes: 4,
+    byReason: { CUSTOMER_NOT_REACHABLE: 2 },
+    byAction: { prepaid: 1 },
+  })
+})
+
+it.each(['Tomorrow morning', 'Pay online', 'Flat 5, Rose Street, near Town Hall, PIN 560038'])(
+  'deduplicates a replay of the entire confirmed interaction for %s',
+  async (text) => {
+    const { desk, demo, row, mutations } = environment()
+    await (await demo()).step()
+    const { id } = await row()
+    for (const input of [text, 'Yes', text, 'Yes']) await desk.turn(id, input)
+    expect(mutations).toHaveLength(1)
+    expect((await row()).operations).toHaveLength(1)
+  },
+)
+it('permits a fresh change back to the original slot after an intervening correction', async () => {
+  const { desk, demo, row, mutations } = environment()
+  await (await demo()).step()
+  const { id } = await row()
+  for (const slot of ['morning', 'evening', 'morning']) {
+    await desk.turn(id, 'Tomorrow ' + slot)
+    expect((await row()).phase).toBe('AWAITING_CONFIRMATION')
+    await desk.turn(id, 'Yes')
+  }
+  expect(new Set(mutations.map((m) => m.operation)).size).toBe(3)
+})
