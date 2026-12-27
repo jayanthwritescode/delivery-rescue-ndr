@@ -4,7 +4,7 @@ import { opening, respond, reminder, result, isOptOut, validDate } from '../doma
 import { TmsError } from '../integrations/tms-client.js'
 import { fingerprint } from './privacy.js'
 
-export type ClientFactory = (key:string, retry?:(reason:string)=>Promise<void>)=>Tms
+export type ClientFactory = (key:string, retry?:(reason:string)=>Promise<void>, beforeWrite?:()=>Promise<boolean>)=>Tms
 export class Conflict extends Error {}
 const lease = 180_000
 
@@ -48,6 +48,9 @@ export class Desk {
       const ctx=this.context(d.ndr,await this.store.config(c.tenant,d.ndr.brand),c.tenant)
       const decision=await respond(d.state,text,ctx)
       const action=decision.execute
+      // A competing turn won the previous compare-and-swap. Consent belongs
+      // to the proposal the customer saw, never to a newly installed one.
+      if(attempt>0 && action && action.type!=='opt_out') return []
       if(d.state.language!==decision.state.language) event(c,'Language changed to '+decision.state.language)
       d.state=decision.state
       d.lastIntent=decision.intent
@@ -92,14 +95,14 @@ export class Desk {
       retryLog.push(reason)
       await db.run('UPDATE operations SET attempts=attempts+1,updated=? WHERE id=?',this.now(),id)
     }
-    const tms=this.client(await this.store.key(op.tenant),retry)
-    const confirmed=()=>tms.applied(op.awb,action,id)
     const allowed=async ()=>{
       if(action.type==='opt_out') return true
       const current=await this.store.get(op.conversation)
       if(current.data.revision!==op.revision || await this.store.suppressed(current)) return false
       return action.type!=='reattempt'||validDate(action.payload.date,new Date(this.now()))
     }
+    const tms=this.client(await this.store.key(op.tenant),retry,allowed)
+    const confirmed=()=>tms.applied(op.awb,action,id)
     let status:Outcome='uncertain'
     try {
       if(op.attempts>1 && await confirmed()) status='succeeded'
@@ -109,7 +112,13 @@ export class Desk {
         status='succeeded'
       }
     }catch(error){
-      if(error instanceof TmsError && !error.transient) status='failed'
+      if(error instanceof TmsError && !error.transient){
+        if(!retryLog.length && op.attempts===1) status='failed'
+        else {
+          // A permanent replay error cannot disprove an earlier lost response.
+          try { if(await confirmed()) status='succeeded' } catch { status='uncertain' }
+        }
+      }
       else {
         try {
           if(await confirmed()) status='succeeded'
@@ -156,8 +165,8 @@ export class Desk {
   }
 
   async recover(){
-    const ops=await this.store.db.all<{id:string}>(`SELECT id FROM operations WHERE status='pending'
-       OR (status='in_flight' AND updated<=?) ORDER BY updated LIMIT 3`,this.now()-lease)
+    const ops=await this.store.db.all<{id:string}>(`SELECT id FROM operations WHERE (status='pending' AND updated<=?)
+       OR (status='in_flight' AND updated<=?) ORDER BY updated LIMIT 3`,this.now()-5000,this.now()-lease)
     for(const op of ops) await this.dispatch(op.id)
   }
 

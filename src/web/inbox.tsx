@@ -20,7 +20,7 @@ function FilterMenu({filters, filter, data}: ListProps) {
   const count = ['reason','brand','language','phase','owner','attention'].filter(k => filters[k as keyof Filters]).length
   const group = (key: keyof Filters, label: string, options: Record<string, string>) =>
     <label>{label}
-      <select name={key} defaultValue={filters[key] || ''}>
+      <select name={key} aria-label={label} defaultValue={filters[key] || ''}>
         <option value="">All</option>
         {Object.entries(options).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </select>
@@ -30,9 +30,11 @@ function FilterMenu({filters, filter, data}: ListProps) {
       onClick={() => dialog.current?.showModal()}>
       <ListFilter/>{count > 0 && <b>{count}</b>}
     </button>
-    <dialog ref={dialog} onClick={event => { if (event.target === dialog.current) dialog.current?.close() }}>
+    <dialog ref={dialog} aria-label="Filter shipments" onClick={event => { if (event.target === dialog.current) dialog.current?.close() }}>
       <form key={JSON.stringify(filters)} method="dialog" onSubmit={event => {
+        event.preventDefault()
         const next = Object.fromEntries([...new FormData(event.currentTarget)].filter(([,v])=>v))
+        dialog.current?.close()
         filter({...(filters.q ? {q:filters.q} : {}), ...next})
       }}>
         <div className="spread">

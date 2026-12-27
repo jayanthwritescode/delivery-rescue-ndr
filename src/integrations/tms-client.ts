@@ -74,6 +74,7 @@ function retryAfter(value: string | null, now: number) {
 
 interface Options {
   db?: Sql
+  beforeWrite?: () => Promise<boolean>
   onRetry?: (reason: string) => void | Promise<void>
   fetcher?: typeof fetch
   timeoutMs?: number
@@ -114,6 +115,8 @@ export class TmsClient implements Tms {
         if (this.now() + delay > deadline) throw new TmsError(429, 'BUDGET_DEFERRED')
         await this.wait(delay)
       }
+      if(request.key && this.options.beforeWrite && !await this.options.beforeWrite())
+        throw new TmsError(409, 'CONSENT_EXPIRED')
       let failure: TmsError
       try {
         const response = await (this.options.fetcher ?? fetch)(baseUrl + path, {

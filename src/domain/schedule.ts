@@ -103,7 +103,7 @@ export function parseSchedule(raw: string, now: Date) {
   if (absolute) possibilities.add(absolute)
   if (/\bnext (?:week|month|year)\b|अगले हफ्ते|அடுத்த வாரம்/i.test(text)) possibilities.add(shift(first, 7))
   const options = (Object.keys(slots) as TimeSlot[]).filter(key => slots[key].test(text))
-  const negated = /\b(?:not (?:free|available|at home)|unable to|can'?t (?:do|make|take|receive)|(?:don'?t|do not) (?:come|send|deliver)|cannot (?:do|make|take|receive))\b|\b(?:not|never|don['’]?t|cannot|can['’]?t|no)\s+(?:on |in the )?(?:today|tom\w*|morning|evening|afternoon|day after|mon\w*|tue\w*|wed\w*|thu\w*|fri\w*|sat\w*|sun\w*)|\b(?:kal|aaj|parso|shaam|subah|dopahar) nahi|(?:कल|आज|परसों|सुबह|दोपहर|शाम)(?: को)? नहीं|(?:நாளை|இன்று|காலை|மாலை|மதியம்) வேண்டாம்/i.test(text)
+  const negated = /\b(?:not (?:free|available|at home)|unable to|can'?t (?:do|make|take|receive|come)|(?:don'?t|do not) (?:come|send|deliver)|cannot (?:do|make|take|receive|come))\b|\b(?:not|never|don['’]?t|cannot|can['’]?t|no)\s+(?:on |in the )?(?:today|tom\w*|morning|evening|afternoon|day after|mon\w*|tue\w*|wed\w*|thu\w*|fri\w*|sat\w*|sun\w*)|\b(?:kal|aaj|parso|shaam|subah|dopahar) nahi|(?:कल|आज|परसों|सुबह|दोपहर|शाम)(?: को)? नहीं|(?:நாளை|இன்று|காலை|மாலை|மதியம்) வேண்டாம்/i.test(text)
   const date = possibilities.size === 1 ? [...possibilities][0] : undefined
   const slot = options.length === 1 ? options[0] : undefined
   const ambiguous = possibilities.size > 1 || options.length > 1 || (negated && !!(date || slot))

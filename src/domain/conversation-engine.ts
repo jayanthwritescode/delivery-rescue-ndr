@@ -174,7 +174,13 @@ export async function respond(previous: State, raw: string, ctx: Context): Promi
     if (state.phase === 'COLLECTING_ADDRESS') return { state, intent: 'clarify', reply: say(l, 'address') }
     return { state, intent: 'clarify', reply: allowed(ctx, 'reattempt') ? say(l, 'when') : say(l, 'redirect') }
   }
-  if (declines(text)) return { state: fresh, intent: 'clarify', reply: say(l, 'revise'), events: ['Proposal declined'] }
+  if (declines(text)) {
+    // Preserve correctable fields while invalidating any permission to write.
+    let draft = fresh
+    if (state.pending?.type === 'address_update') draft = { ...state, pending: undefined, phase: 'COLLECTING_ADDRESS' }
+    if (state.pending?.type === 'reattempt') draft = { ...state, pending: undefined, phase: 'COLLECTING_SCHEDULE' }
+    return { state: draft, intent: 'clarify', reply: say(l, 'revise'), events: ['Proposal declined'] }
+  }
   const schedule = parseSchedule(text, ctx.now)
   const hasSchedule = !!(schedule.date || schedule.slot || schedule.ambiguous)
   const returnIntent = refusal(text)

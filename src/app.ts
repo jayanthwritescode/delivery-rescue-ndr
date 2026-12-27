@@ -36,7 +36,7 @@ export type Env=Record<string,string|undefined>
 export function application(db:Sql,env:Env,opts:{client?:ClientFactory;now?:()=>number;defer?:(work:Promise<unknown>)=>void}={}){
   const app=new Hono()
   const store=new Store(db,env.RELAY_SECRET??'',env.SANDBOX_SHARED_PHONE_DIGEST)
-  const desk=new Desk(store,opts.client??((key,onRetry)=>new TmsClient(key,{db,onRetry})),opts.now)
+  const desk=new Desk(store,opts.client??((key,onRetry,beforeWrite)=>new TmsClient(key,{db,onRetry,beforeWrite})),opts.now)
   const costs=rates(env)
   let ready:Promise<Ingestion>|undefined
   async function init(){

@@ -24,12 +24,12 @@ const disagreement = new Set(['no', 'no thanks', 'nope', 'incorrect', 'wrong', '
   'nahi', 'nhi', 'nahin', 'galat', 'नहीं', 'गलत है', 'गलत', 'नही', 'இல்லை', 'வேண்டாம்', 'தவறு'])
 
 export function agrees(text: string) {
-  return !/[?？]/.test(text) && agreement.has(words(text))
+  return !/[?？❌👎🚫❓]/u.test(text) && agreement.has(words(text))
 }
 // The named action must match the proposal. A "yes" followed by corrections
 // always returns to extraction and requires fresh confirmation.
 export function confirmsAction(text: string, action: Action) {
-  if (/[?？]/.test(text)) return false
+  if (/[?？❌👎🚫❓]/u.test(text)) return false
   const t = words(text)
   switch (action.type) {
     case 'reattempt': return /^(?:yes (?:please )?(?:book|schedule|confirm|reschedule) (?:it|that)|yes that (?:time|slot|date) works)$/.test(t)
@@ -70,7 +70,7 @@ export function detectLanguage(text: string, current: Language): Language {
   if (/[\u0b80-\u0bff]/.test(text)) return 'ta'
   if (/[\u0900-\u097f]/.test(text)) return 'hi'
   if (/\b(?:aaj|kal+|kaal|pars+o+[nm]?|sub[ha]+|sha+m|dop[ae]?h?[ae]r|bhej\w*|chahiye|nahi[n]?|nhi|batao|dimaag|pagal|bekaar|wak?t|kaun|jeeta|bhaiya|bhai|karo|kardo|kyun|hoon|karna|sakta|do toh|toh|lunga|wapas|abhi|kya|ghar|haan|hai|hoga|kijiye|de do)\b/.test(t)) return 'hinglish'
-  if (/\b(?:i|we|you|it is|tom\w*|tmrw?|today|morning|evening|afternoon|please|pls|what|how|why|when|where|can|will|my|this|want|need|send|change|missed|the|instead|sorry|pay online|don't|do not|cancel it|unsubscribe)\b/.test(t)) return 'en'
+  if (/\b(?:i|we|you|it is|tom\w*|tmrw?|today|morning|evening|afternoon|please|pls|what|how|why|when|where|can|will|my|this|want|need|send|change|missed|instead|sorry|pay online|don't|do not|cancel it|unsubscribe)\b/.test(t)) return 'en'
   return current
 }
 
@@ -100,6 +100,7 @@ export function refusal(text: string) {
   // A negative statement about cancellation is never permission to initiate a return.
   if (/\b(?:don'?t|do not|never|not|no) (?:want to )?(?:cancel|return|send .* back|rto)|(?:cancel|return|wapas) (?:nahi|mat)|(?:रद्द|वापस) (?:मत|नहीं)|ரத்து செய்ய வேண்டாம்/i.test(t)) return 'negated'
   if (/\b(?:don'?t|do not|never|no longer) want (?:to )?(?:pay|cash|online|upi|prepaid|card|cod|a link|the link)|(?:cash|cod|payment|online|upi|card) (?:nahi|nhi) chahiye|(?:பணம்|ஆன்லைன்|அட்டை) வேண்டாம்|(?:नकद|ऑनलाइन|कार्ड) नहीं चाहिए/i.test(t)) return 'negated'
+  if (/\b(?:should i cancel|did (?:you|they) cancel|was it cancel\w*|not sure (?:whether|if)|return policy|return window)\b/.test(t)) return 'uncertain'
   if (/\b(?:cancel(?:lation)?|return|rto|refuse|send (?:it |this |the parcel )?back|(?:don'?t|do not|no longer|won't|will not|never) (?:want|need|accept|take)|not interested|nahi?n? chahiye|nhi chahiye|mat bhej[a-z]*|wa?pa?s|va?pa?s)\b|नहीं? चाहिए|रद्द|वापस|नहीं लूंगा|வேண்டாம்|ரத்து|திருப்பி அனுப்ப/i.test(t)) return 'explicit'
   if (/\b(?:not sure|not mine|wrong (?:person|order|number)|who (?:placed|ordered)|what (?:order|is this)|which order|did (?:not|i) (?:place|order|buy)|didn'?t (?:place|order|buy)|never (?:placed|ordered|bought)|don'?t (?:recall|remember|recogni[zs]e|know)|order (?:hi )?(?:nahi\w*|nhi|kisne)|kisne order|kaun ?sa order|mera nahi)\b|ऑर्डर (?:नहीं|किसने)|नहीं किया|कौन सा|याद नहीं|ஆர்டர் செய்யவில்லை|யார் ஆர்டர்|தெரியவில்லை|என்ன ஆர்டர்/i.test(t)) return 'uncertain'
   return undefined

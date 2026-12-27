@@ -329,3 +329,21 @@ describe('corrections, competing intents and uncommon form values', () => {
     expect(isOptOut(t)).toBe(true)
   })
 })
+
+describe('approval boundaries', () => {
+  it('keeps a declined address available for correction without authorising a stale yes', async () => {
+    const ctx = context('ADDRESS_ISSUE')
+    const rejected = await turns(ctx, 'Flat 9, Harbor View, near The Clock, 411001', 'No')
+    expect(rejected.state.pending).toBeUndefined()
+    expect((await respond(rejected.state, 'yes', ctx)).execute).toBeUndefined()
+    const corrected = await respond(rejected.state, '411002', ctx)
+    expect(corrected.execute).toBeUndefined()
+    expect(corrected.state.pending).toMatchObject({
+      type: 'address_update', payload: { line1: 'Flat 9, Harbor View', pincode: '411002' },
+    })
+  })
+  it('does not approve a conflicting affirmative or a question about prior cancellation', async () => {
+    expect((await turns(context(), 'Return it', 'yes 👎')).execute).toBeUndefined()
+    expect((await turns(context(), 'Did you cancel this order?', 'yes')).execute).toBeUndefined()
+  })
+})

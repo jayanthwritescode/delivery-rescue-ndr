@@ -43,7 +43,6 @@ const phrases = {
     uncertain: 'I’m still waiting for confirmation from Dellivery. Our team will check before trying anything else.',
     failed: 'Dellivery couldn’t accept that change. I’ll refer it to our team for help.',
     done: 'Your earlier request is already confirmed. What else would you like to change?',
-    changed: 'Your new choice replaces the earlier one.',
   },
   hinglish: {
     friendly: 'Namaste!', formal: 'Namaskar.',
@@ -86,7 +85,6 @@ const phrases = {
     uncertain: 'Dellivery se abhi confirmation nahi mila. Agle kadam se pehle team check karegi.',
     failed: 'Dellivery ne badlaav accept nahi kiya. Hamari team madad karegi.',
     done: 'Pehli request confirm ho chuki hai. Aur kya badalna chahenge?',
-    changed: 'Pehle ki jagah aapka naya option liya hai.',
   },
   hi: {
     friendly: 'नमस्ते!', formal: 'नमस्कार।',
@@ -129,7 +127,6 @@ const phrases = {
     uncertain: 'अभी Dellivery से पुष्टि नहीं मिली है। आगे बढ़ने से पहले हमारी टीम जाँच करेगी।',
     failed: 'Dellivery ने बदलाव स्वीकार नहीं किया। हमारी टीम मदद करेगी।',
     done: 'पहले अनुरोध की पुष्टि हो चुकी है। और क्या बदलना चाहेंगे?',
-    changed: 'पुराने विकल्प की जगह आपका नया विकल्प लिया है।',
   },
   ta: {
     friendly: 'வணக்கம்!', formal: 'வணக்கம்.',
@@ -172,7 +169,6 @@ const phrases = {
     uncertain: 'Dellivery இன்னும் உறுதி செய்யவில்லை. அடுத்த நடவடிக்கைக்கு முன் எங்கள் குழு சரிபார்க்கும்.',
     failed: 'மாற்றத்தை Dellivery ஏற்கவில்லை. எங்கள் குழு உதவும்.',
     done: 'முந்தைய கோரிக்கை உறுதியாகிவிட்டது. வேறு என்ன மாற்ற வேண்டும்?',
-    changed: 'முந்தைய தேர்வுக்குப் பதிலாக உங்கள் புதிய தேர்வை எடுத்துள்ளேன்.',
   },
 } as const
 
