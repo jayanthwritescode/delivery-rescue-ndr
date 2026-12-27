@@ -273,3 +273,59 @@ describe('safety and user intent', () => {
     for (const t of ['मेरा फ़ोन बंद था', 'stop wasting time', 'my phone was off']) expect(isOptOut(t)).toBe(false)
   })
 })
+
+describe('corrections, competing intents and uncommon form values', () => {
+  it.each([
+    ['I am free tomorrow afternoon', '2026-12-22', 'afternoon'],
+    ['I missed it this morning, tomorrow evening works', '2026-12-22', 'evening'],
+    ['not tomorrow, day after tomorrow morning instead', '2026-12-23', 'morning'],
+    ['कल नहीं, परसों दोपहर', '2026-12-23', 'afternoon'],
+  ])('uses only the requested time in "%s"', async (t, date, slot) => {
+    const d = await turns(context(), t)
+    expect(d.state.pending).toMatchObject({ type: 'reattempt', payload: { date, slot } })
+  })
+  it.each(['I am not free tomorrow morning', "I don't want online", "I can't pay by UPI", 'रद्द मत कीजिए', 'do not deliver tomorrow morning'])('does not treat a negated choice as a proposal in "%s"', async t => {
+    const d = await turns(context(), t)
+    expect(d.state.pending).toBeUndefined()
+    expect(d.execute).toBeUndefined()
+  })
+  it('does not confuse a landmark containing City with the separately supplied city', async () => {
+    const d = await turns(context('ADDRESS_ISSUE'), 'Flat 34, River Walk, near City Library, city Pune, pincode 411001', 'yes')
+    expect(d.execute).toMatchObject({
+      type: 'address_update', payload: { line1: 'Flat 34, River Walk', landmark: 'City Library', city: 'Pune' },
+    })
+  })
+  it('recognizes a fractional house number and a road named Link without proposing a date or payment', async () => {
+    const d = await turns(context('ADDRESS_ISSUE'), 'Flat 23/4, Link Road, near Library, Pune, 411 001', 'yes')
+    expect(d.execute).toMatchObject({
+      type: 'address_update', payload: { line1: 'Flat 23/4, Link Road', landmark: 'Library', city: 'Pune', pincode: '411001' },
+    })
+  })
+  it('treats changing the landmark as a fresh proposal', async () => {
+    const d = await turns(context('ADDRESS_ISSUE'), 'Flat 34, River Walk, near School, 411001', 'Actually landmark is Library')
+    expect(d.execute).toBeUndefined()
+    expect(d.state.pending).toMatchObject({ type: 'address_update', payload: { landmark: 'Library' } })
+  })
+  it('does not include the address change instruction in a later house line', async () => {
+    const d = await turns(context(), 'I need to update my address', 'Flat 34', 'River Road', 'near City Library', '४११००१', 'yes')
+    expect(d.execute).toMatchObject({
+      type: 'address_update', payload: { line1: 'Flat 34, River Road', landmark: 'City Library', city: 'Pune', pincode: '411001' },
+    })
+  })
+  it('routes a request for an operator and suspends responses', async () => {
+    const ctx = context()
+    const d = await turns(ctx, 'Can I speak to a human?')
+    expect(d.state.phase).toBe('ESCALATED')
+    expect((await respond(d.state, 'tomorrow morning', ctx)).reply).toBe('')
+  })
+  it('only accepts an action-specific affirmative when it names the current proposal', async () => {
+    const ctx = context()
+    const d = await turns(ctx, 'pay online', 'yes cancel it')
+    expect(d.execute).toBeUndefined()
+    expect(d.state.pending?.type).toBe('rto')
+    expect((await respond(d.state, 'yes please return it', ctx)).execute?.type).toBe('rto')
+  })
+  it.each(['I do not want more messages', 'don’t send me any more texts', 'मुझे मैसेज नहीं चाहिए', 'இனி செய்திகள் அனுப்ப வேண்டாம்'])('handles request to suppress contact in "%s"', t => {
+    expect(isOptOut(t)).toBe(true)
+  })
+})

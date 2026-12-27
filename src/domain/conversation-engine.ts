@@ -2,7 +2,7 @@ import type { Action, Context, Decision, Language, State } from './types.js'
 import { addressRelated, completeAddress, extractAddress, validLine } from './address.js'
 import { suggestIntent } from './intent.js'
 import {
-  agrees, asksForHuman, declines, detectLanguage, disallowedPromise, hostile,
+  agrees, asksForHuman, confirmsAction, declines, detectLanguage, disallowedPromise, hostile,
   isOptOut, language, normalize, outOfScope, refusal, wantsPrepaid,
 } from './language.js'
 import { choices, invalidDate, renderAction, say } from './responses.js'
@@ -167,7 +167,7 @@ export async function respond(previous: State, raw: string, ctx: Context): Promi
   if (disallowedPromise(text)) return { state: fresh, intent: 'no_promise', reply: say(l, 'noPromise') }
   if (outOfScope(text)) return redirect()
   if (asksForHuman(text)) return escalate(l)
-  if (agrees(text)) {
+  if (agrees(text) || (state.pending && confirmsAction(text, state.pending))) {
     if (state.phase === 'AWAITING_CONFIRMATION' && state.pending) return confirm(state, state.pending, ctx)
     if (state.phase === 'RESOLVED' || state.phase === 'RTO_CONFIRMED') return { state, intent: 'clarify', reply: say(l, 'done') }
     if (state.phase === 'COLLECTING_PAYMENT_CHOICE') return { state, intent: 'clarify', reply: choices(ctx.config, l) }
@@ -195,7 +195,12 @@ export async function respond(previous: State, raw: string, ctx: Context): Promi
     if (ctx.ndr.payment_mode.toLowerCase() === 'prepaid') return redirect()
     return propose(fresh, { type: 'prepaid', payload: { mode: 'prepaid' } }, ctx)
   }
-  if (hasSchedule && address && /\d{5,}|\b(?:flat|pincode|landmark|house no)\b/i.test(text)) return redirect()
+  if (hasSchedule && address && /\d{5,}|\b(?:flat|pincode|landmark|house no)\b/i.test(text)) {
+    // Street names and house numbers can resemble a weekday or numeric date.
+    // Never schedule and correct the address in a single turn.
+    if (schedule.slot || /\b(?:deliver|come|schedule|tomorrow|today|kal|parso)\b|நாளை|कल|आज/i.test(text)) return redirect()
+    return collectAddress(state, text, ctx)
+  }
   if (hasSchedule) return collectSchedule(state, schedule, ctx)
   if (returnIntent === 'negated') return { state: fresh, intent: 'clarify', reply: say(l, 'revise') }
   if (address || state.phase === 'COLLECTING_ADDRESS' || (state.pending?.type === 'address_update' && /\d/.test(text))) {

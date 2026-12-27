@@ -1,4 +1,4 @@
-import type { Language } from './types.js'
+import type { Action, Language } from './types.js'
 
 export function normalize(text: string) {
   return text.normalize('NFKC').replace(/[०-९௦-௯]/g, n => String(n.charCodeAt(0) - (n >= '௦' ? 3046 : 2406)))
@@ -26,6 +26,20 @@ const disagreement = new Set(['no', 'no thanks', 'nope', 'incorrect', 'wrong', '
 export function agrees(text: string) {
   return !/[?？]/.test(text) && agreement.has(words(text))
 }
+// The named action must match the proposal. A "yes" followed by corrections
+// always returns to extraction and requires fresh confirmation.
+export function confirmsAction(text: string, action: Action) {
+  if (/[?？]/.test(text)) return false
+  const t = words(text)
+  switch (action.type) {
+    case 'reattempt': return /^(?:yes (?:please )?(?:book|schedule|confirm|reschedule) (?:it|that)|yes that (?:time|slot|date) works)$/.test(t)
+    case 'address_update': return /^(?:yes (?:this |the |that )?address is correct|yes update it)$/.test(t)
+    case 'rto': return /^(?:yes (?:please )?(?:return|cancel|send back)(?: it| the order)?|haan (?:cancel kar do|wapas bhej do)|हाँ वापस भेज दो|ஆம் திருப்பி அனுப்புங்கள்)$/.test(t)
+    case 'prepaid': return /^(?:yes (?:please )?(?:send (?:the )?link|pay online|switch to prepaid)|haan link bhejo|हाँ लिंक भेजें|ஆம் இணைப்பை அனுப்புங்கள்)$/.test(t)
+    default: return false
+  }
+}
+
 export function declines(text: string) {
   return disagreement.has(words(text))
 }
@@ -36,7 +50,7 @@ const stopCommands = [
   /^(?:please |pls |kindly )?(?:stop|opt ?out|unsubscribe|unsub|do not disturb|dnd|बंद करो|நிறுத்து|நிறுத்துங்கள்)(?: now| please| pls| thanks)?$/,
   /\b(?:unsubscribe me|opt me out|opt out of messages|remove me from (?:your|the) list|leave me alone)\b/,
   /\b(?:don'?t|do not|never) (?:ever )?(?:message|text|contact|call|whatsapp|ping|disturb) (?:me|us)\b/,
-  /\b(?:don't|dont|do not|never) send (?:me |us )?(?:any |more |any more |further )?(?:messages?|texts?|notifications?|sms)\b/,
+  /\b(?:don't|dont|do not|never) (?:send|want|want to receive) (?:me |us )?(?:any |more |any more |further )?(?:messages?|texts?|notifications?|sms)\b/,
   /\bno (?:more|further) (?:messages?|texts?|calls?|contact|notifications?|sms)\b/,
   /\bstop (?:all |sending (?:me )?)?(?:messag(?:e|es|ing)|contacting|texting|texts|calling|calls?|notifications?|whatsapp|msgs?|sms|bhejna)\b/,
   /\b(?:msg|message|call|sms|contact|text|whatsapp|phone)s? (?:mat (?:kar|kij|bhej)\w*|(?:karna |bhejna )?band (?:kar|kij)\w*|nahi chahiye)\b/,
@@ -92,6 +106,6 @@ export function refusal(text: string) {
 }
 
 export function wantsPrepaid(t: string) {
-  return !/\b(?:don'?t|do not|cannot|can'?t|not|no|unable to) (?:want (?:to )?)?(?:pay |use )?(?:online|upi|card|prepaid)|(?:online|upi|card|prepaid)(?: pay)? (?:mat|nahi|nhi)|ऑनलाइन .*नहीं|ஆன்லைன்.*வேண்டாம்/i.test(t)
-    && /\b(?:u\.?p\.?i|pay\s*tm|gpay|phonepe|pre[ -]?paid|online|credit card|debit card|card|(?:payment|pay) ?link|link|digital payment)\b|ऑनलाइन|यूपीआई|पेमेंट लिंक|भुगतान लिंक|कार्ड|ஆன்லை|யுபிஐ|கட்டண இணைப்பு|அட்டை/i.test(t)
+  return !/\b(?:don'?t|do not|cannot|can'?t|not|no|unable to) (?:want (?:to )?)?(?:pay |use )?(?:by |via |using |with |through )?(?:online|upi|card|prepaid)|(?:online|upi|card|prepaid)(?: pay)? (?:mat|nahi|nhi)|ऑनलाइन .*नहीं|ஆன்லைன்.*வேண்டாம்/i.test(t)
+    && /\b(?:u\.?p\.?i|pay\s*tm|gpay|phonepe|pre[ -]?paid|online|credit card|debit card|card|(?:payment|pay) ?link|link(?! (?:road|street|lane))|digital payment)\b|ऑनलाइन|यूपीआई|पेमेंट लिंक|भुगतान लिंक|कार्ड|ஆன்லை|யுபிஐ|கட்டண இணைப்பு|அட்டை/i.test(t)
 }

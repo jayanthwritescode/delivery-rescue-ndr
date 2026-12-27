@@ -29,8 +29,8 @@ const days = [
   /\bsat(?:urday)?\b|शनिवार|சனி/i,
 ]
 const relative: [RegExp, number][] = [
-  [/\b(?:day\s+after\s+(?:to?m+o?r+o?w?|tmrw)|pars+o+[nm]?|parsu|parso[nm]?)\b|परसों?|நாளை\s*மறு\s*நாள்|மறுநாள்/i, 2],
-  [/\b(?:tom+or+o+w?|tomm?row|tomrw|tmrw?|tmw|kal+l?|kaal)\b|कल|நாளை/i, 1],
+  [/\b(?:day\s+after\s+(?:tom+or+o+w?|tmrw|tomrw)|pars+o+[nm]?|parsu|parso[nm]?)\b|परसों?|நாளை\s*மறு\s*நாள்|மறுநாள்/i, 2],
+  [/\b(?:tom+or+o+w?|tomm?row|tomrw|tmrw?|tmw|kal+|kaal)\b|कल|நாளை/i, 1],
   [/\b(?:today|aaj|aj|tonight)\b|आज|இன்று|இன்னைக்கு/i, 0],
   [/\b(?:yesterday|last week)\b|बीते कल|நேற்று/i, -1],
 ]
@@ -59,7 +59,24 @@ function absoluteDate(text: string, first: string): string | undefined {
   return [year?.padStart(4, '20') ?? inferYear, month.padStart(2, '0'), day.padStart(2, '0')].join('-')
 }
 
-export function parseSchedule(text: string, now: Date) {
+function requestedTime(text: string) {
+  // A past missed visit or an explicitly rejected time is not a scheduling choice.
+  // Only discard it if the customer gives another, independently legible option.
+  const clauses = text.split(/[.,;।]|\b(?:but|instead|rather)\b/i).map(s => s.trim()).filter(Boolean)
+  if (clauses.length > 1) {
+    const live = clauses.filter(c => !/\b(?:missed|yesterday|unable to|cannot|can'?t|didn't|not (?:today|tomorrow|free|available|morning|afternoon|evening)|was away)\b|(?:kal|aaj|parso|shaam|subah|dopahar) nahi|(?:कल|आज|परसों|सुबह|दोपहर|शाम)(?: को)? नहीं|(?:நாளை|இன்று|காலை|மாலை|மதியம்) வேண்டாம்/i.test(c))
+    if (live.length === 1) {
+      const hasDay = (s: string) => relative.some(([regex]) => regex.test(s))
+      const hasSlot = (s: string) => Object.values(slots).some(pattern => pattern.test(s))
+      // Never fill a rejected day or slot from an existing proposal.
+      if (hasDay(live[0]) === hasDay(text) && hasSlot(live[0]) === hasSlot(text)) return live[0]
+    }
+  }
+  return text
+}
+
+export function parseSchedule(raw: string, now: Date) {
+  const text = requestedTime(raw)
   const first = todayIST(now)
   const possibilities = new Set<string>()
   // Consume longer alternatives before looking for overlapping day words.
@@ -86,9 +103,9 @@ export function parseSchedule(text: string, now: Date) {
   if (absolute) possibilities.add(absolute)
   if (/\bnext (?:week|month|year)\b|अगले हफ्ते|அடுத்த வாரம்/i.test(text)) possibilities.add(shift(first, 7))
   const options = (Object.keys(slots) as TimeSlot[]).filter(key => slots[key].test(text))
-  const negated = /\b(?:not|never|don['’]?t|cannot|can['’]?t|no)\s+(?:on |in the )?(?:today|tom\w*|morning|evening|afternoon|day after|mon\w*|tue\w*|wed\w*|thu\w*|fri\w*|sat\w*|sun\w*)|\b(?:kal|aaj|parso|shaam|subah|dopahar) nahi|(?:कल|आज|परसों|सुबह|दोपहर|शाम)(?: को)? नहीं|(?:நாளை|இன்று|காலை|மாலை|மதியம்) வேண்டாம்/i.test(text)
+  const negated = /\b(?:not (?:free|available|at home)|unable to|can'?t (?:do|make|take|receive)|(?:don'?t|do not) (?:come|send|deliver)|cannot (?:do|make|take|receive))\b|\b(?:not|never|don['’]?t|cannot|can['’]?t|no)\s+(?:on |in the )?(?:today|tom\w*|morning|evening|afternoon|day after|mon\w*|tue\w*|wed\w*|thu\w*|fri\w*|sat\w*|sun\w*)|\b(?:kal|aaj|parso|shaam|subah|dopahar) nahi|(?:कल|आज|परसों|सुबह|दोपहर|शाम)(?: को)? नहीं|(?:நாளை|இன்று|காலை|மாலை|மதியம்) வேண்டாம்/i.test(text)
   const date = possibilities.size === 1 ? [...possibilities][0] : undefined
   const slot = options.length === 1 ? options[0] : undefined
-  const ambiguous = possibilities.size > 1 || options.length > 1 || negated
+  const ambiguous = possibilities.size > 1 || options.length > 1 || (negated && !!(date || slot))
   return { date, slot, ambiguous }
 }

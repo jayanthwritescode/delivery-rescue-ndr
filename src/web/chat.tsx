@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  ArrowLeft, ArrowUpRight, Bot, CircleCheck, ClipboardCheck, Hand, Headphones, Languages, MessageCircle,
+  ArrowLeft, ArrowUpRight, Bot, CircleCheck, ClipboardCheck, Clock3, Hand, Headphones, Languages, MessageCircle,
   Package, PanelRight, Send, ShieldCheck, UserRound,
 } from 'lucide-react'
 import { api, type Chat, type Detail, type Message } from '../web-api.js'
@@ -17,7 +17,7 @@ function Messages({messages, detail}: {messages: Message[]; detail?: Detail}) {
   }, [messages.length])
   const isDesk = !!detail
   const first = messages[0]?.at
-  const events = detail?.timeline.filter(item => /take.?over|operator|automation|reminder|escalat|write.back|opt.out|returned to|confirmed/i.test(item.text)) || []
+  const events = detail?.timeline.filter(item => /human takeover|automation|reminder|referred|TMS (failed|succeeded|uncertain)|opt.out recorded|customer confirmed/i.test(item.text)) || []
 
   return <div className="messages scroll" ref={list} role="log" aria-label="Messages" onScroll={e => {
     const el = e.currentTarget
@@ -45,6 +45,9 @@ function Messages({messages, detail}: {messages: Message[]; detail?: Detail}) {
           .map((item, n) => <div key={n} className="event"><CircleCheck/>{item.text}</div>)}
       </div>
     })}
+    {detail?.nextDue && <div className="event follow-up"><Clock3/>
+      <span>{detail.reminderCount ? 'Desk handoff' : 'One reminder'} due {day(detail.nextDue).toLowerCase()} at <When at={detail.nextDue}/> IST if unanswered</span>
+    </div>}
   </div>
 }
 
@@ -72,7 +75,7 @@ function Composer({placeholder, disabled = false, send, suggestions = []}: {
 
   return <div className="composer">
     {problem && <Notice>{problem}</Notice>}
-    {sending && <div className="sending row muted" role="status"><i className="dot"/>Sending and checking for a reply…</div>}
+    {sending && <div className="sending row muted" role="status"><i className="dot"/>Sending…</div>}
     {suggestions.length > 0 && !value && !sending && !disabled && <div className="suggestions">
       {suggestions.map(text => <button key={text} onClick={() => submit(text)}>{text}</button>)}
     </div>}
@@ -155,22 +158,22 @@ export function Thread({detail, refresh, back, inspect}: {
 const copy = {
   en: {
     yes: 'Yes, correct', no: 'No', pay: 'Pay online', later: 'Tomorrow', after: 'Day after tomorrow',
-    slots: ['morning','evening'], address: 'Change my address', placeholder: 'Type a message',
+    slots: ['morning','afternoon','evening'], refuse: 'Return the order', placeholder: 'Type a message',
     privacy: 'Never share an OTP, card details or UPI PIN.', stopped: 'You opted out of delivery messages.',
   },
   hinglish: {
     yes: 'Haan sahi hai', no: 'Nahi', pay: 'UPI se pay karna hai', later: 'Kal', after: 'Parso',
-    slots: ['subah','shaam'], address: 'Address badalna hai', placeholder: 'Message likhein',
+    slots: ['subah','dopahar','shaam'], refuse: 'Wapas bhej do', placeholder: 'Message likhein',
     privacy: 'OTP, card details ya UPI PIN kabhi share na karein.', stopped: 'Delivery messages band hain.',
   },
   hi: {
     yes: 'हाँ, सही है', no: 'नहीं', pay: 'ऑनलाइन भुगतान', later: 'कल', after: 'परसों',
-    slots: ['सुबह','शाम'], address: 'पता बदलना है', placeholder: 'मैसेज लिखें',
+    slots: ['सुबह','दोपहर','शाम'], refuse: 'वापस भेज दें', placeholder: 'मैसेज लिखें',
     privacy: 'ओटीपी, कार्ड की जानकारी या यूपीआई पिन कभी साझा न करें।', stopped: 'डिलीवरी के मैसेज बंद हैं।',
   },
   ta: {
     yes: 'ஆம், சரி', no: 'இல்லை', pay: 'ஆன்லைனில் பணம் செலுத்த', later: 'நாளை', after: 'நாளை மறுநாள்',
-    slots: ['காலை','மாலை'], address: 'முகவரியை மாற்ற வேண்டும்', placeholder: 'செய்தி எழுதுங்கள்',
+    slots: ['காலை','மதியம்','மாலை'], refuse: 'திருப்பி அனுப்புங்கள்', placeholder: 'செய்தி எழுதுங்கள்',
     privacy: 'OTP, கார்டு விவரங்கள் அல்லது UPI PIN பகிர வேண்டாம்.', stopped: 'டெலிவரி செய்திகள் நிறுத்தப்பட்டுள்ளன.',
   },
 }
@@ -181,15 +184,27 @@ function suggestions(chat: Chat) {
   if (chat.phase === 'AWAITING_CONFIRMATION') return [t.yes, t.no]
   if (!['AWAITING_CUSTOMER','COLLECTING_SCHEDULE','COLLECTING_PAYMENT_CHOICE'].includes(chat.phase)) return []
   const now = new Date()
-  const date = deliveryDates(now).includes(shift(todayIST(now), 1)) ? t.later : t.after
-  const slots = t.slots.map(slot => date + ' ' + slot)
-  if (chat.phase === 'COLLECTING_SCHEDULE') return slots
-  if (chat.reason === 'ADDRESS_ISSUE') return [t.address,...slots]
-  return chat.phase === 'COLLECTING_PAYMENT_CHOICE' || chat.reason === 'COD_NOT_READY' ? [t.pay,...slots] : [...slots,t.pay]
+  const days = deliveryDates(now)
+  const relative = [t.later,t.after].filter((_, i) => days.includes(shift(todayIST(now), i + 1)))
+  const allow = chat.allowed || ['reattempt','prepaid','rto']
+  const slots = allow.includes('reattempt') ? [relative[0]+' '+t.slots[0],relative[0]+' '+t.slots[2]] : []
+  if (chat.phase === 'COLLECTING_SCHEDULE') {
+    if (chat.date && days.includes(chat.date)) return t.slots
+    return chat.slot ? relative : slots
+  }
+  if (chat.reason === 'CUSTOMER_REFUSED') return allow.includes('rto') ? [...slots,t.refuse] : slots
+  return allow.includes('prepaid') ? [t.pay,...slots] : slots
 }
 
 export function CustomerChat({token}: {token: string}) {
-  const {data: chat, error, refresh} = useFeed(token, () => api.chat(token), 1800)
+  const {data: chat, error, refresh, replace} = useFeed(token, () => api.chat(token), 1800)
+  const draft = useRef<{text: string; id: ReturnType<typeof crypto.randomUUID>} | null>(null)
+  async function send(text: string) {
+    // A manual retry of the same draft must reuse its identity after a lost response.
+    if (draft.current?.text !== text) draft.current = {text, id: crypto.randomUUID()}
+    replace(await api.send(token, text, draft.current.id))
+    draft.current = null
+  }
   useEffect(() => { document.title = 'Delivery support · Relay' }, [])
   const t = copy[chat?.language || 'en']
   const optedOut = chat?.phase === 'OPTED_OUT'
@@ -211,8 +226,7 @@ export function CustomerChat({token}: {token: string}) {
         <Messages messages={chat.messages}/>
         <footer>
           {optedOut ? <p className="opted">{t.stopped}</p> : <>
-            <Composer placeholder={t.placeholder} suggestions={suggestions(chat)}
-              send={async text => {await api.send(token, text); refresh()}}/>
+            <Composer placeholder={t.placeholder} suggestions={suggestions(chat)} send={send}/>
             <span className="muted row mini"><ShieldCheck/>{t.privacy}</span>
           </>}
         </footer>
