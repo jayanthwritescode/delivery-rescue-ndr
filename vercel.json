@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "vite build",
+  "outputDirectory": "dist/client",
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://relay-ndr-rescue-2026.techsawyer250.chatgpt.site/api/:path*"
+    },
+    { "source": "/chat/:token", "destination": "/index.html" }
+  ]
+}

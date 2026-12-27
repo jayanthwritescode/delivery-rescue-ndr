@@ -52,6 +52,12 @@ curl --fail http://127.0.0.1:3000/api/health
 
 Use a minimal environment file containing only server settings. Keep one always-on instance with a writable persistent disk at `/data`, a TLS endpoint and the health path above. Preserve the disk and secret on redeploy. The Node loop checks for due work every two seconds. Do not place this SQLite target on a disposable serverless filesystem. Store backups securely using SQLite’s online backup mechanism or a stopped instance. The [container workflow](https://github.com/jayanthwritescode/delivery-rescue-ndr/actions/workflows/container.yml) builds the image, runs tests, checks the health and HTML endpoints, writes a probe table, restarts the container and reads that table.
 
+## Vercel web deployment
+
+The [Vercel desk](https://delivery-rescue-ndr.vercel.app) builds from `main` using [vercel.json](../vercel.json). Vite generates `dist/client/index.html`. Publish only `dist/client` so the browser receives the app at the root and the Node and Worker bundles stay outside the public directory. The customer route `/chat/:token` loads that same index on direct visits and reloads.
+
+Vercel forwards `/api/*` requests to the public Relay Worker through an [external rewrite](https://vercel.com/docs/routing/rewrites). Both URLs use the same D1 records, TMS credentials and reminder schedule. No new database, scheduler or Vercel secrets are needed. The Worker must remain available. Check the frontend commit in Vercel's deployment details. The version at `/api/health` identifies the Worker release. Publish backend changes through Sites separately.
+
 ## Hosted Worker
 
 1. The repository’s `.openai/hosting.json` binds the existing Relay project to D1 as `DB`. Preserve that identity when updating the same deployment. Fresh deployments need their own Sites project and binding.
