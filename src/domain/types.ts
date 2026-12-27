@@ -57,6 +57,7 @@ export interface Context {
   serviceable: (pincode: string) => Promise<boolean>
 }
 export interface Tms {
+  create?(reason:Reason,language:Language):Promise<Ndr>
   page(page: number): Promise<{items: Ndr[]; next: number | null}>
   find(awb: string): Promise<Ndr | null>
   serviceable(pincode: string): Promise<boolean>

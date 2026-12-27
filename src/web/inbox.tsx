@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Inbox, ListFilter, PackageOpen, Search, X } from 'lucide-react'
-import type { Dashboard, Detail, Filters, Row } from '../web-api.js'
-import { Avatar, formatNumber, languages, Loading, Notice, phases, reasons, Status, When } from './shared.js'
+import { ChevronLeft, ChevronRight, Inbox, ListFilter, PackageOpen, Plus, Search, X } from 'lucide-react'
+import type { Language, Reason } from '../domain/types.js'
+import { api, type Dashboard, type Detail, type Filters, type Row } from '../web-api.js'
+import { Avatar, errorText, formatNumber, languages, Loading, Notice, phases, reasons, Status, When } from './shared.js'
 import { Thread } from './chat.js'
 import { ShipmentDetails } from './shipment.js'
 
@@ -182,12 +183,60 @@ export function InboxPage(props: ListProps & {
   </div>
 }
 
-export function ShipmentsPage(props: ListProps) {
+function TestShipment({created}: {created: (id: string) => void}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [language, setLanguage] = useState<Language>('en')
+  const [reason, setReason] = useState<Reason>('CUSTOMER_NOT_REACHABLE')
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  async function create() {
+    if (busy) return
+    setBusy(true)
+    setProblem('')
+    try {
+      const shipment = await api.create(reason, language)
+      dialog.current?.close()
+      created(shipment.id)
+    } catch (err) { setProblem(errorText(err)) }
+    finally { setBusy(false) }
+  }
+  return <>
+    <button className="button green" onClick={() => { setProblem(''); dialog.current?.showModal() }}>
+      <Plus/>Test shipment
+    </button>
+    <dialog ref={dialog} aria-label="Test shipment" onCancel={e => { if (busy) e.preventDefault() }}>
+      <form onSubmit={e => {e.preventDefault(); void create()}}>
+        <div className="spread">
+          <h2>Test shipment</h2>
+          <button className="icon-btn flat" type="button" aria-label="Close" disabled={busy} onClick={() => dialog.current?.close()}><X/></button>
+        </div>
+        <p className="muted">Create a fresh delivery issue in the live Dellivery sandbox and open its conversation.</p>
+        <label>Delivery issue
+          <select aria-label="Delivery issue" value={reason} disabled={busy} onChange={e => setReason(e.target.value as Reason)}>
+            {Object.entries(reasons).map(([id, name]) => <option value={id} key={id}>{name}</option>)}
+          </select>
+        </label>
+        <label>Language
+          <select aria-label="Language" value={language} disabled={busy} onChange={e => setLanguage(e.target.value as Language)}>
+            {Object.entries(languages).map(([id, name]) => <option value={id} key={id}>{name}</option>)}
+          </select>
+        </label>
+        {problem && <Notice>{problem}</Notice>}
+        <button className="button green" disabled={busy}>{busy ? 'Creating…' : 'Create shipment'}</button>
+      </form>
+    </dialog>
+  </>
+}
+
+export function ShipmentsPage(props: ListProps & {created: (id: string) => void}) {
   const {data, filters, loading, select} = props
   return <section className="panel register">
     <div className="spread wrap">
       <div className="row"><h1>Shipments</h1><span className="count">{formatNumber(data.count)}</span></div>
-      <SearchTools {...props}/>
+      <div className="row wrap register-tools">
+        <SearchTools {...props}/>
+        <TestShipment created={props.created}/>
+      </div>
     </div>
     <div className="scroll" key={JSON.stringify(filters)}>
       <table>

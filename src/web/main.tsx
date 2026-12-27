@@ -30,6 +30,7 @@ function Header({page, sync, refresh}: {
   const [starting, setStarting] = useState(false)
   const [problem, setProblem] = useState('')
   const syncing = starting || sync?.running
+  const connecting = !sync || (syncing && !sync.last && !sync.error)
   async function start() {
     setProblem('')
     setStarting(true)
@@ -50,8 +51,8 @@ function Header({page, sync, refresh}: {
       <div className="sync">
         <div className="sync-meta">
           <div className="row">
-            <i className={`dot ${!sync ? 'muted' : sync.error || !sync.connected ? 'danger' : 'success'}`}/>
-            {!sync ? 'Connecting…' : sync.error ? 'Sync interrupted' : sync.connected ? 'Live sandbox' : 'TMS offline'}
+            <i className={`dot ${connecting ? 'muted' : sync.error || !sync.connected ? 'danger' : 'success'}`}/>
+            {connecting ? 'Connecting…' : sync.error ? 'Sync interrupted' : sync.connected ? 'Live sandbox' : 'TMS offline'}
           </div>
           <span className="muted mini" title={sync?.last ? dateTime(sync.last) : undefined}>
             {syncing ? `Syncing page ${sync?.page || 1}` : sync?.last ? 'Synced ' + time(sync.last) + ' IST' : 'No sync yet'}
@@ -73,7 +74,7 @@ function Desk() {
   const feed = useFeed(JSON.stringify(filters), () => api.dashboard(filters), 3500)
   const last = useRef<Dashboard | undefined>(undefined)
   const data = feed.data ?? last.current
-  const active = selected || data?.rows[0]?.id || ''
+  const active = selected || feed.data?.rows[0]?.id || ''
   const detail = useFeed(page === 'inbox' ? active : '', () => api.detail(active), 2000)
   useEffect(() => {
     if (feed.data) {
@@ -114,7 +115,11 @@ function Desk() {
           <InboxPage {...listProps} pane={pane} show={setPane} detail={detail.data} detailError={detail.error}
             refresh={() => { detail.refresh(); feed.refresh() }}/>
         </>}
-        {page === 'shipments' && <ShipmentsPage {...listProps}/>}
+        {page === 'shipments' && <ShipmentsPage {...listProps} created={id => {
+          filter({})
+          select(id)
+          feed.refresh()
+        }}/>}
         {page === 'analytics' && <Analytics metrics={data.metrics}/>}
         {page === 'settings' && <Settings brands={data.brands}/>}
       </main>}

@@ -77,6 +77,7 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
   return r.json()
 }
 export const api = {
+  create: (reason:Reason,language:Language) => request<Detail>('demo',{reason,language}),
   dashboard: (filters: Filters = {}) => request<Dashboard>('desk?'+new URLSearchParams(filters)),
   detail: (id: string) => request<Detail>('desk/'+id),
   sync: () => request<{ok:boolean}>('sync',{}),

@@ -13,14 +13,17 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "eslint src scripts tests",
-    "eval": "tsx scripts/eval.ts",
+    "eval": "node --import tsx scripts/eval.ts",
     "pilot": "sh scripts/pilot.sh",
     "web": "vite",
-    "smoke": "tsx scripts/smoke.ts",
-    "setup": "tsx scripts/setup.ts"
+    "smoke": "node --import tsx scripts/smoke.ts",
+    "setup": "node --import tsx scripts/setup.ts",
+    "ui-check": "node --import tsx scripts/ui-check.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/noto-sans-devanagari": "^6.0.0",
+    "@fontsource-variable/noto-sans-tamil": "^6.0.0",
     "@hono/node-server": "^2.2.0",
     "dotenv": "^18.0.10",
     "hono": "^5.0.6",
@@ -38,6 +41,7 @@
     "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
     "tsx": "^4.23.16",
     "typescript": "5.9",
     "typescript-eslint": "^8.77.0",

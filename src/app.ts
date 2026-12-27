@@ -118,6 +118,23 @@ export function application(db:Sql,env:Env,opts:{client?:ClientFactory;now?:()=>
     defer(sync.step(true))
     return h.json({ok:true})
   })
+  app.post('/api/demo',async h=>{
+    const {reason,language}=z.strictObject({
+      reason:z.enum(['ADDRESS_ISSUE','CUSTOMER_NOT_REACHABLE','COD_NOT_READY','FUTURE_DELIVERY_REQUESTED','CUSTOMER_REFUSED']),
+      language:z.enum(['en','hinglish','hi','ta'])
+    }).parse(await h.req.json())
+    const now=desk.now()
+    const hit=await db.run(`INSERT INTO requests VALUES (?,?,1)
+      ON CONFLICT(bucket) DO UPDATE SET hits=hits+1 WHERE hits<6`,'demo:'+Math.floor(now/60000),now+60000)
+    if(!hit) throw new HTTPException(429)
+    const {tenant}=await demo()
+    const client=desk.client(await store.key(tenant))
+    if(!client.create) throw new HTTPException(503)
+    const ndr=await client.create(reason,language)
+    await desk.ingest(tenant,[ndr])
+    const c=required(await store.lookup('tenant=? AND ndr=?',tenant,ndr.ndr_id))
+    return h.json(await detail(store,c))
+  })
   app.get('/api/desk/:id',async h=>h.json(await detail(store,await lookup(h))))
   app.post('/api/desk/:id/owner',async h=>{
     const c=await lookup(h)

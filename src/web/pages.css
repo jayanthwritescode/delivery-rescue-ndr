@@ -1,6 +1,7 @@
 .register { flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
 .register>.spread:first-child { padding:18px 22px; }
-.register .search-tools { width:min(360px,100%); }
+.register .search-tools { width:min(305px,100%); }
+.register-tools { max-width:100%; }
 .register .scroll { flex:1; }
 .register table { border-collapse:separate; border-spacing:0; width:100%; font-size:12.5px; color:var(--secondary); }
 .register td,.register th { padding:14px 13px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap; }
@@ -69,6 +70,8 @@
   .analysis-grid article { padding:17px; }
 }
 @media (max-width:620px) {
+  .register-tools { flex:1 0 100%; }
+  .register-tools .search-tools { flex:1 0 min(235px,100%); }
   .analysis-grid { grid-template-columns:minmax(0,1fr); }
   .settings select { width:100%; }
   .delay { font-size:12px; }
