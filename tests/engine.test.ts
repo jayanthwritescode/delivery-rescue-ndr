@@ -347,3 +347,36 @@ describe('approval boundaries', () => {
     expect((await turns(context(), 'Did you cancel this order?', 'yes')).execute).toBeUndefined()
   })
 })
+
+describe('explicit contact and scheduling restrictions', () => {
+  it.each([
+    'Please stop sending me these messages', 'No more delivery messages',
+    'Please do not send any more delivery messages', 'STOP. Refund my order',
+    'Yes! Stop.', 'Please unsubscribe! Try tomorrow instead.',
+  ])('prioritises opt-out over a pending write on "%s"', async text => {
+    const d = await turns(context(), 'tomorrow morning', text)
+    expect(d.execute?.type).toBe('opt_out')
+    expect(d.state.phase).toBe('OPTED_OUT')
+  })
+  it('does not turn frustration into an opt-out', async () => {
+    expect((await turns(context(), 'Stop wasting my time!')).intent).toBe('close_politely')
+    expect(isOptOut('Please stop the delivery')).toBe(false)
+  })
+  it.each([
+    'Do not schedule tomorrow morning', 'I will not be home tomorrow morning',
+    'I won’t be available tomorrow evening', 'Tomorrow evening is not possible',
+    'Tomorrow evening won’t work', 'kal shaam ghar pe nahi hoon',
+    'कल शाम संभव नहीं है', 'நாளை காலை முடியாது',
+  ])('clears the proposal rather than confirming a rejected slot on "%s"', async text => {
+    const ctx = context()
+    const d = await turns(ctx, 'tomorrow morning', text)
+    expect(d.state.phase).toBe('COLLECTING_SCHEDULE')
+    expect(d.state.pending).toBeUndefined()
+    expect((await respond(d.state, 'yes', ctx)).execute).toBeUndefined()
+  })
+  it('keeps a fully specified alternative after an unavailable time', async () => {
+    const d = await turns(context(), 'Tomorrow morning won’t work, but day after tomorrow evening is good')
+    expect(d.state.pending).toMatchObject({ type: 'reattempt', payload: { date: '2026-12-23', slot: 'evening' } })
+    expect(d.execute).toBeUndefined()
+  })
+})

@@ -59,12 +59,25 @@ function absoluteDate(text: string, first: string): string | undefined {
   return [year?.padStart(4, '20') ?? inferYear, month.padStart(2, '0'), day.padStart(2, '0')].join('-')
 }
 
+// A date and slot can describe when delivery is impossible. Keep these rules
+// shared between rejection of a sole date and interpretation of corrections.
+const refusals = [
+  /\b(?:do not|don'?t|never) (?:come|send|deliver|schedule|reschedule|book|attempt|try)\b/i,
+  /\b(?:not|won'?t|can'?t|cannot|isn'?t|doesn'?t) (?:be )?(?:free|available|possible|home|at home|in town|around|suitable|convenient|work|suit|do|make|take|receive|come)\b/i,
+  /\b(?:unavailable|unable to|out of town|away from home)\b/i,
+  /\b(?:not|never|don'?t|cannot|can'?t|no)\s+(?:on |in the )?(?:today|tom\w*|morning|evening|afternoon|day after|mon\w*|tue\w*|wed\w*|thu\w*|fri\w*|sat\w*|sun\w*)/i,
+  /\b(?:kal|aaj|parso|shaam|subah|dopahar)(?: ko| mein| ghar pe| available)? (?:nahi|nhi|mat aana)/i,
+  /(?:कल|आज|परसों|सुबह|दोपहर|शाम)(?: को| में| घर पर| संभव)? (?:नहीं|मत आ)/,
+  /(?:நாளை|இன்று|காலை|மாலை|மதியம்) (?:வேண்டாம்|முடியாது|வராதீர்கள்)/,
+]
+const rejectsTime = (text: string) => refusals.some(pattern => pattern.test(text))
+
 function requestedTime(text: string) {
   // A past missed visit or an explicitly rejected time is not a scheduling choice.
   // Only discard it if the customer gives another, independently legible option.
   const clauses = text.split(/[.,;।]|\b(?:but|instead|rather)\b/i).map(s => s.trim()).filter(Boolean)
   if (clauses.length > 1) {
-    const live = clauses.filter(c => !/\b(?:missed|yesterday|unable to|cannot|can'?t|didn't|not (?:today|tomorrow|free|available|morning|afternoon|evening)|was away)\b|(?:kal|aaj|parso|shaam|subah|dopahar) nahi|(?:कल|आज|परसों|सुबह|दोपहर|शाम)(?: को)? नहीं|(?:நாளை|இன்று|காலை|மாலை|மதியம்) வேண்டாம்/i.test(c))
+    const live = clauses.filter(c => !rejectsTime(c) && !/\b(?:missed|yesterday|cannot|can'?t|didn't|was away)\b/i.test(c))
     if (live.length === 1) {
       const hasDay = (s: string) => relative.some(([regex]) => regex.test(s))
       const hasSlot = (s: string) => Object.values(slots).some(pattern => pattern.test(s))
@@ -103,7 +116,7 @@ export function parseSchedule(raw: string, now: Date) {
   if (absolute) possibilities.add(absolute)
   if (/\bnext (?:week|month|year)\b|अगले हफ्ते|அடுத்த வாரம்/i.test(text)) possibilities.add(shift(first, 7))
   const options = (Object.keys(slots) as TimeSlot[]).filter(key => slots[key].test(text))
-  const negated = /\b(?:not (?:free|available|at home)|unable to|can'?t (?:do|make|take|receive|come)|(?:don'?t|do not) (?:come|send|deliver)|cannot (?:do|make|take|receive|come))\b|\b(?:not|never|don['’]?t|cannot|can['’]?t|no)\s+(?:on |in the )?(?:today|tom\w*|morning|evening|afternoon|day after|mon\w*|tue\w*|wed\w*|thu\w*|fri\w*|sat\w*|sun\w*)|\b(?:kal|aaj|parso|shaam|subah|dopahar) nahi|(?:कल|आज|परसों|सुबह|दोपहर|शाम)(?: को)? नहीं|(?:நாளை|இன்று|காலை|மாலை|மதியம்) வேண்டாம்/i.test(text)
+  const negated = rejectsTime(text)
   const date = possibilities.size === 1 ? [...possibilities][0] : undefined
   const slot = options.length === 1 ? options[0] : undefined
   const ambiguous = possibilities.size > 1 || options.length > 1 || (negated && !!(date || slot))

@@ -46,18 +46,20 @@ export function declines(text: string) {
 
 // Explicit requests about further contact override the normal conversation.
 // "Stop wasting time", "phone was switched off" and "stop the order" are distinct.
+const stopSentence = /^(?:please |pls |kindly )?(?:stop|opt ?out|unsubscribe|unsub|do not disturb|dnd|बंद करो|நிறுத்து|நிறுத்துங்கள்)(?: now| please| pls| thanks)?$/
 const stopCommands = [
-  /^(?:please |pls |kindly )?(?:stop|opt ?out|unsubscribe|unsub|do not disturb|dnd|बंद करो|நிறுத்து|நிறுத்துங்கள்)(?: now| please| pls| thanks)?$/,
   /\b(?:unsubscribe me|opt me out|opt out of messages|remove me from (?:your|the) list|leave me alone)\b/,
   /\b(?:don'?t|do not|never) (?:ever )?(?:message|text|contact|call|whatsapp|ping|disturb) (?:me|us)\b/,
-  /\b(?:don't|dont|do not|never) (?:send|want|want to receive) (?:me |us )?(?:any |more |any more |further )?(?:messages?|texts?|notifications?|sms)\b/,
-  /\bno (?:more|further) (?:messages?|texts?|calls?|contact|notifications?|sms)\b/,
-  /\bstop (?:all |sending (?:me )?)?(?:messag(?:e|es|ing)|contacting|texting|texts|calling|calls?|notifications?|whatsapp|msgs?|sms|bhejna)\b/,
+  /\b(?:(?:don'?t|do not|never) (?:send|want|want to receive) (?:me |us )?|no (?:more|further) |stop (?:sending (?:me |us )?)?)(?:(?:any|further|more|all|these|those|your|such|delivery|order|whatsapp|text) ){0,4}(?:messages?|msgs?|texts?|calls?|contact|notifications?|reminders?|sms)\b/,
+  /\bstop (?:messaging|contacting|texting|calling|whatsapp|bhejna)\b/,
   /\b(?:msg|message|call|sms|contact|text|whatsapp|phone)s? (?:mat (?:kar|kij|bhej)\w*|(?:karna |bhejna )?band (?:kar|kij)\w*|nahi chahiye)\b/,
   /(?:संदेश|मैसेज|संपर्क|कॉल|फ़ोन|फोन|message|msg|call) (?:मत (?:कर|कीज|भेज)|(?:करना |भेजना )?बंद (?:कर|कीज)|न(?:हीं)? (?:भेज|कर|चाह)|न करें)/,
   /(?:செய்தி(?:கள்)?|மெசேஜ்|தகவல்|தொடர்பு|அழைப்பு|message|msg) (?:கொள்ளாத|அனுப்பாத|அனுப்ப வேண்டாம்|வேண்டாம்|நிறுத்த|செய்யாத)|அழைக்காதீர்கள்/,
 ]
 export function isOptOut(text: string) {
+  // Keep sentence boundaries until checking standalone commands so a second
+  // request cannot override an explicit STOP, e.g. “STOP. Cancel my order.”
+  if (normalize(text).split(/[.!;।]+/).some(sentence => stopSentence.test(words(sentence)))) return true
   const t = words(text)
   return stopCommands.some(pattern => pattern.test(t))
 }
