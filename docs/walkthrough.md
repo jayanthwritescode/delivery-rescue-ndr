@@ -8,20 +8,11 @@ Dellivery’s desk reaches about 35% of customers by phone after a failed delive
 
 ## Two-minute product demo
 
-**Prepare.** Use a sandbox test shipment. To create a disposable one against your local demo tenant after setup, run this from the repository root. It prints only the new AWB. Allow time for the next scan. The evaluator has a separate tenant and its shipments stay out of the inbox.
+**Prepare.** Open the [live desk](https://relay-ndr-rescue-2026.techsawyer250.chatgpt.site) on a desktop and keep both tabs visible during the demo. The desk shares synthetic sandbox records. Use only invented customer details. The evaluator has a separate tenant and its shipments stay out of the inbox.
 
-```sh
-node --env-file=.env --import tsx --input-type=module -e '
-  import { TmsClient } from "./src/integrations/tms-client.ts"
-  const tms = new TmsClient(process.env.TMS_API_KEY)
-  const ndr = await tms.create("CUSTOMER_NOT_REACHABLE", "en")
-  console.log(ndr.awb)
-'
-```
-
-1. **First 20 seconds.** In **Inbox**, point to the sandbox connection and sync progress. Use **Sync TMS** if idle. Search the prepared AWB. Read the reason, courier remark and opening message. Open **Open customer chat** in another tab.
+1. **First 20 seconds.** In **Shipments**, select **Test shipment**. Choose **Customer unreachable** and **English**, then **Create shipment**. The inbox opens the new case. Point out the failed attempt and the opening question. Select **Open customer chat**.
 2. **Next 30 seconds.** Send “कल सुबह” for tomorrow morning. If tomorrow is Sunday in India, send “परसों सुबह” for the following day. Show the full calendar date. Say “Actually, evening instead.” Point to the revised slot and **No write yet**. The customer can still decline.
-3. **Next 30 seconds.** Send “Yes, correct”. Check **Recovery action** and **Activity timeline**. If verification is pending, show why success is withheld. Once confirmed, repeat “Yes, correct” and check for a single operation. In **Analytics**, explain the rescue proxy.
+3. **Next 30 seconds.** Send “Yes, correct”. Check **Recovery action** and **Activity timeline**. If verification is pending, show why success is withheld. **Verify with TMS** only checks for an existing change. Once confirmed, repeat “Yes, correct” and check for a single operation. In **Analytics**, explain the rescue proxy.
 4. **Final 40 seconds.** Demonstrate **Take over**. Type “Can someone help?” in the customer tab. Reply from the desk and watch the manual response appear. Select **Return to agent**. Point out brand settings and finish with the cost assumptions. Avoid entering real customer details in this shared demo.
 
 ## Five-minute architecture walkthrough
