@@ -147,6 +147,11 @@ describe('operation ledger', () => {
     expect(c.data).toMatchObject({ attention: true, actions: [], state: {phase:'ESCALATED'} })
     await expect(desk.control(c, 'agent')).rejects.toThrow(/verify/i)
     await desk.turn(id, 'Yes')
+    tms.applied.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    await expect(desk.verify(c)).rejects.toThrow(/matching change/i)
+    await desk.verify(c)
+    expect((await operations())[0].status).toBe('succeeded')
+    expect((await store.get(id)).data).toMatchObject({attention:false,actions:['reattempt'],state:{phase:'RESOLVED'}})
     expect(tms.write).toHaveBeenCalledTimes(1)
   })
 

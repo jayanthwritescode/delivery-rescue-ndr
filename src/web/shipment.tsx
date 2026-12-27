@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { CircleAlert, ClipboardList, History, Package, X } from 'lucide-react'
-import type { Detail } from '../web-api.js'
+import { api, type Detail } from '../web-api.js'
 import { actions, CopyButton, dateTime, phases, reasons, rupees, When } from './shared.js'
 
 function Field({label, children}: {label: string; children: ReactNode}) {
@@ -8,8 +8,17 @@ function Field({label, children}: {label: string; children: ReactNode}) {
 }
 
 function Proposal({detail}: {detail: Detail}) {
+  const [busy,setBusy]=useState(false)
+  const [notice,setNotice]=useState('')
   const {state, operations, phase} = detail
   const latest = operations.at(-1)
+  async function verify(){
+    setBusy(true)
+    setNotice('')
+    try { await api.verify(detail.id) }
+    catch(e) { setNotice(e instanceof Error?e.message:'Verification unavailable') }
+    finally { setBusy(false) }
+  }
   const address = state.pending?.type === 'address_update' ? state.pending.payload : state.address
   const schedule = state.pending?.type === 'reattempt' ? state.pending.payload : state
   const status = latest?.status.replace(/_/g, ' ').toLowerCase()
@@ -35,6 +44,10 @@ function Proposal({detail}: {detail: Detail}) {
         <Field label="Attempts">{latest.attempts}</Field>
       </>}
     </dl>
+    {operations.some(o=>o.status==='uncertain') && <>
+      <button className="button" onClick={verify} disabled={busy}>{busy?'Checking…':'Verify with TMS'}</button>
+      <p role="status" className="small muted">{notice||'Checks the courier record without repeating the action.'}</p>
+    </>}
   </section>
 }
 
